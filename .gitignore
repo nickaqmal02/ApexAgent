@@ -16,3 +16,7 @@ data/
 
 # Claude Code agents: local tooling, kept on this Mac only
 .claude/
+
+# private security notes (open weaknesses): never commit
+SECURITY-REPORT.local.md
+*.local.md

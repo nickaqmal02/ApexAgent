@@ -35,10 +35,12 @@ class ShareStack(Stack):
                            lifecycle_rules=[s3.LifecycleRule(prefix="data/", expiration=Duration.days(90))],
                            removal_policy=RemovalPolicy.DESTROY, auto_delete_objects=True)
 
-        # One small row per link: shareId -> sha256(secret), createdAt, lastUpload, revoked
+        # One small row per link: shareId -> sha256(secret), createdAt, lastUpload, revoked.
+        # The daily counters for new links live here too and carry expiresAt, so they clean themselves up.
         table = ddb.Table(self, "ShareKeys",
                           partition_key=ddb.Attribute(name="shareId", type=ddb.AttributeType.STRING),
                           billing_mode=ddb.BillingMode.PAY_PER_REQUEST,
+                          time_to_live_attribute="expiresAt",
                           removal_policy=RemovalPolicy.DESTROY)
 
         # Public front door; reads the bucket through Origin Access Control (bucket stays private)

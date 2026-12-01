@@ -9,6 +9,8 @@ Design notes (docs/architecture/share-v1-architecture.html):
 - No accounts. The secret is the credential; the table keeps only its hash.
 - The S3 key comes from the verified share id, never from the request path.
 - Only JSON with the report's top-level keys, under MAX_BYTES, is stored. Nobody can host HTML here.
+- New links are counted per internet address and per day (rows "limit#<day>#..." in the same table,
+  removed by the table's expiry); the address itself is never stored, only a hash of it with the day.
 """
 import base64
 import hashlib
@@ -26,6 +28,10 @@ ALLOWED_KEYS = {"subjects", "subjectCategory", "habits", "heat", "categories", "
 REQUIRED_KEYS = {"habits", "heat", "categories", "totals"}
 ID_ALPHABET = string.ascii_letters + string.digits
 ID_LENGTH = 12   # 62^12 ≈ 3e21 possible ids
+# New links per day: per internet address (a campus can share one, so not too tight) and in total.
+# These bound what a script can cost; a real user registers once.
+REGISTERS_PER_IP_PER_DAY = 20
+REGISTERS_PER_DAY = 500
 
 _table = None
 _s3 = None
@@ -64,7 +70,7 @@ def handler(event, context=None):
     share_id = headers.get("x-share-id", "")
     try:
         if route == "POST /register":
-            res = register()
+            res = register(http.get("sourceIp") or "unknown")
         elif route == "PUT /report":
             res = upload(event, headers, share_id)
         elif route == "POST /stop":
@@ -78,7 +84,31 @@ def handler(event, context=None):
     return res
 
 
-def register():
+def is_conditional_failure(e):
+    return type(e).__name__ == "ConditionalCheckFailedException" or "ConditionalCheckFailed" in str(e)
+
+
+def allow(key, limit):
+    """Counts one more against today's counter `key`; False once it has reached `limit`."""
+    table, _ = clients()
+    try:
+        table.update_item(Key={"shareId": key},
+                          UpdateExpression="SET expiresAt = :x ADD hits :one",
+                          ConditionExpression="attribute_not_exists(hits) OR hits < :max",
+                          ExpressionAttributeValues={":one": 1, ":max": limit, ":x": int(time.time()) + 2 * 86400})
+        return True
+    except Exception as e:
+        if is_conditional_failure(e):
+            return False
+        raise
+
+
+def register(ip):
+    # Counter keys contain "#", which a share id never does, so they can never be used as a link
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    if not allow(f"limit#{day}#{sha256(day + ip)[:24]}", REGISTERS_PER_IP_PER_DAY) \
+            or not allow(f"limit#{day}#all", REGISTERS_PER_DAY):
+        return reply(429, {"error": "too many new links today"})
     table, _ = clients()
     secret = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip("=")
     for _ in range(3):   # a clash is astronomically unlikely; retry anyway
@@ -89,7 +119,7 @@ def register():
                            ConditionExpression="attribute_not_exists(shareId)")
             break
         except Exception as e:
-            if type(e).__name__ != "ConditionalCheckFailedException" and "ConditionalCheckFailed" not in str(e):
+            if not is_conditional_failure(e):
                 raise
     else:
         return reply(500, {"error": "try again"})
