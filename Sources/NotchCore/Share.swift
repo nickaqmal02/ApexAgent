@@ -223,7 +223,8 @@ extension ReportBuilder {
     // Writes report.html next to the data, from the same template as the web page, and returns its URL.
     @discardableResult
     public static func writeLocalReport(dataFolder: URL) -> URL? {
-        let json = String(decoding: json(dataFolder: dataFolder), as: UTF8.self)
+        // "</" inside a name would end the page's <script> early; JSON allows the escaped form
+        let json = String(decoding: json(dataFolder: dataFolder), as: UTF8.self).replacingOccurrences(of: "</", with: "<\\/")
         let html = ReportTemplate.html.replacingOccurrences(of: "__DATA__", with: json)
         let url = dataFolder.appendingPathComponent("report.html")
         do { try html.write(to: url, atomically: true, encoding: .utf8); return url } catch { return nil }
