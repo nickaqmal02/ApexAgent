@@ -315,7 +315,7 @@ def main():
     if not CSV_PATH.exists():
         sys.exit(f"No sessions yet: {CSV_PATH} not found. Study one pomodoro first.")
     data = summarise(load())
-    OUT_PATH.write_text(TEMPLATE_PATH.read_text().replace("__DATA__", json.dumps(data)))
+    OUT_PATH.write_text(TEMPLATE_PATH.read_text().replace("__DATA__", json.dumps(data).replace("</", "<\\/")))
     print(f"Wrote {OUT_PATH.relative_to(ROOT)}  ({len(data['sessions'])} sessions, {data['totals']['done']} pomodoros done)")
     if "--upload" in sys.argv:
         upload(OUT_PATH)

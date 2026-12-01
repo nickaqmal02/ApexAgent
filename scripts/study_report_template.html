@@ -334,6 +334,19 @@ section{animation:fade .25s ease-out}
 
 <script>
 const D = __DATA__;
+// Every name in D was typed by someone (and a shared page shows whatever was uploaded). Before anything
+// is drawn, the characters that could turn text into markup are swapped for look-alikes, everywhere.
+{ const LOOK = {"<": "\u2039", ">": "\u203a", '"': "\u201d", "'": "\u2019", "`": "\u2019"};
+  const safe = s => s.replace(/[<>"'`]/g, c => LOOK[c]);
+  const tidy = v => {
+    if (typeof v === "string") return safe(v);
+    if (Array.isArray(v)) { v.forEach((x, i) => { v[i] = tidy(x); }); return v; }
+    if (v && typeof v === "object") for (const k of Object.keys(v)) {
+      const x = tidy(v[k]), nk = safe(k);
+      if (nk !== k) delete v[k];
+      v[nk] = x; }
+    return v; };
+  tidy(D); }
 // A shared copy (StudyNotch "Share my report") carries no raw sessions: hide the Sessions tab there
 if (D.shared) { const a = document.querySelector('.tabbar a[href="#sessions"]'); if (a) a.remove(); }
 const NS = "http://www.w3.org/2000/svg";
@@ -349,17 +362,18 @@ const ICON = {
 const CUSTOM_ICON = "M10 1.8l2.4 5 5.4.7-4 3.8 1 5.4L10 14.1l-4.8 2.6 1-5.4-4-3.8 5.4-.7z";
 const CATS = D.categories;
 // Custom categories bring their own colour: define --<key> so ccol() works for them like the built-in four
-CATS.forEach(c => { if (c.color) document.documentElement.style.setProperty(`--${c.key}`, c.color); });
+const plainKey = k => /^[\w-]+$/.test(k);
+CATS.forEach(c => { if (plainKey(c.key) && /^#[0-9a-f]{3,8}$/i.test(c.color || "")) document.documentElement.style.setProperty(`--${c.key}`, c.color); });
 const CAT = Object.fromEntries(CATS.map(c => [c.key, c]));
 const catOf = s => (D.subjectCategory && D.subjectCategory[s]) || "academic";
-const ccol = k => `var(--${k})`;
+const ccol = k => plainKey(k) ? `var(--${k})` : "var(--ink3)";
 const color = s => ccol(catOf(s));
 const icon = k => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${ICON[k] || CUSTOM_ICON}"/></svg>`;
 const fmt = m => { m = Math.round(m); return m >= 60 ? `${Math.floor(m/60)}h` + (m % 60 ? ` ${m % 60}m` : "") : `${m}m`; };
 // Health-style value: big numbers, small units ("1 h 39 min")
 const big = m => { m = Math.round(m); const h = Math.floor(m / 60), r = m % 60;
   return h ? `${h}<small>h</small>${r ? ` ${r}<small>min</small>` : ""}` : `${r}<small>min</small>`; };
-const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const el = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
 const $ = id => document.getElementById(id);
 const tip = $("tip");
@@ -470,14 +484,14 @@ addEventListener("hashchange", show);
     const meta = anyMode(h) ? `any of ${h.options.length}` : hasOpts ? `${h.options.length} a day` : isStudy ? `goal ${fmt(h.target)} a day · all subjects` : `${fmt(h.target)} a day`;
     return `<div class="card habit${wide ? " wide" : ""}" style="--c:${ccol(h.category)}">
       <div class="hhead"><span class="cico">${icon(h.category)}</span>
-        <div><div class="hname">${esc(h.name)}</div><div class="hmeta">${meta} · ${CAT[h.category].label}</div></div>${stat}</div>
+        <div><div class="hname">${esc(h.name)}</div><div class="hmeta">${meta} · ${esc(CAT[h.category].label)}</div></div>${stat}</div>
       ${opts}
       ${weeks}
       <div class="hfoot"><span><b>${h.streak}</b>day streak</span><span><b>${h.weekDone}<small style="font-size:13px;color:var(--ink2)">/7</small></b>days this week</span><span><b>${fmt(h.weekMin)}</b>this week</span></div>
     </div>`;
   };
   $("h-cards").innerHTML = CATS.map(c => { const mine = H.filter(h => h.category === c.key); if (!mine.length) return "";
-    return `<h2 class="gh" style="--c:${ccol(c.key)}"><span class="cico">${icon(c.key)}</span>${c.label}<span class="n">${mine.length} habit${mine.length === 1 ? "" : "s"}</span></h2>
+    return `<h2 class="gh" style="--c:${ccol(c.key)}"><span class="cico">${icon(c.key)}</span>${esc(c.label)}<span class="n">${mine.length} habit${mine.length === 1 ? "" : "s"}</span></h2>
       <div class="grid">${mine.map((h, i) => cardOf(h, i === mine.length - 1 && mine.length % 2 === 1)).join("")}</div>`; }).join("");
   $("h-cards").querySelectorAll(".dot").forEach(el => {
     const [d, m, n, future] = el.dataset.t.split("|");
@@ -501,7 +515,7 @@ $("gen").textContent = D.generated;
     progs.push([pr, len * (1 - p)]); });
   requestAnimationFrame(() => requestAnimationFrame(() => progs.forEach(([pr, off]) => pr.style.strokeDashoffset = off)));
   $("ring-legend").innerHTML = CATS.map(c => `<div class="rl" style="--c:${ccol(c.key)}">
-      <span class="lab">${icon(c.key)}${c.label}</span>
+      <span class="lab">${icon(c.key)}${esc(c.label)}</span>
       <span class="val">${Math.round(c.today)}/${Math.round(c.goal)}<small>min</small></span>
       <span class="ok">${c.today >= c.goal ? "Goal reached" : `${Math.round(100 * c.today / (c.goal || 1))}% of goal`}</span></div>`).join("");
 })();
@@ -538,7 +552,7 @@ mini("m-week", dayTot.slice(-7), "var(--blue)", false);
   $("bal-text").textContent = !top.week ? "Nothing logged in the last 7 days yet."
     : `Most of your week went to ${top.label}` + (quiet.length ? `; nothing yet for ${quiet.join(" and ")}.` : ".");
   $("bal-cmp").innerHTML = CATS.map(c =>
-    `<div class="row" style="--t:${ccol(c.key)}"><div class="num">${big(c.week)}</div><div class="track"><div class="fillbar" style="width:${c.week ? Math.max(1.5, 100 * c.week / mx) : 0}%"></div></div><div class="cap">${c.label} · ${c.sessions} session${c.sessions === 1 ? "" : "s"} all time</div></div>`).join("");
+    `<div class="row" style="--t:${ccol(c.key)}"><div class="num">${big(c.week)}</div><div class="track"><div class="fillbar" style="width:${c.week ? Math.max(1.5, 100 * c.week / mx) : 0}%"></div></div><div class="cap">${esc(c.label)} · ${c.sessions} session${c.sessions === 1 ? "" : "s"} all time</div></div>`).join("");
 })();
 
 function niceStep(max, ticks) { const need = max / ticks; return [5,10,15,30,45,60,90,120,180,240,300].find(v => v >= need) || 360; }
@@ -554,7 +568,7 @@ function niceStep(max, ticks) { const need = max / ticks; return [5,10,15,30,45,
     el("line", {x1: L, x2: W - R + 6, y1: yy, y2: yy, stroke: "var(--sep)", "stroke-dasharray": i ? "2 3" : ""}, svg);
     el("text", {x: W - R + 12, y: yy + 4}, svg).textContent = fmt(i * step); }
   const slot = (W - L - R) / D.days.length, bw = Math.min(26, slot * .55);
-  $("daily-legend").innerHTML = CATS.map(c => `<span style="--c:${ccol(c.key)}"><i></i>${c.label}</span>`).join("");
+  $("daily-legend").innerHTML = CATS.map(c => `<span style="--c:${ccol(c.key)}"><i></i>${esc(c.label)}</span>`).join("");
   D.days.forEach((d, i) => { const cx = L + slot * (i + .5), v = dayTot[i];
     // Stacked by category, bottom up in category order, a 2px gap between segments
     let base = 0;
@@ -564,7 +578,7 @@ function niceStep(max, ticks) { const need = max / ticks; return [5,10,15,30,45,
       base += m; });
     if ((D.days.length - 1 - i) % (slot < 34 ? 3 : 2) === 0) el("text", {x: cx, y: H - 6, "text-anchor": "middle"}, svg).textContent = d.weekday[0] + " " + d.label.split(" ")[0];
     const hit = el("rect", {x: L + slot * i, y: Tp, width: slot, height: H - Tp - B, class: "hit"}, svg);
-    const rows = CATS.filter(c => d.cats[c.key]).map(c => row(`<b style="display:inline;color:var(--ink)">${c.label}</b>`, fmt(d.cats[c.key]), ccol(c.key)) +
+    const rows = CATS.filter(c => d.cats[c.key]).map(c => row(`<b style="display:inline;color:var(--ink)">${esc(c.label)}</b>`, fmt(d.cats[c.key]), ccol(c.key)) +
       D.subjects.filter(s => d.values[s] && catOf(s) === c.key).map(s => row("&nbsp;&nbsp;&nbsp;" + esc(s), fmt(d.values[s]))).join("")).join("");
     hit.addEventListener("mousemove", ev => showTip(ev, `<b>${d.weekday} ${d.label} · ${fmt(v)}</b>${rows || row("Nothing logged", "")}`));
     hit.addEventListener("mouseleave", hideTip); });
@@ -613,7 +627,7 @@ const card = r => {
 $("subj-cards").innerHTML = CATS.map(c => {
   const mine = D.bySubject.filter(r => r.category === c.key);
   if (!mine.length) return "";
-  return `<h2 class="gh" style="--c:${ccol(c.key)}"><span class="cico">${icon(c.key)}</span>${c.label}<span class="n">${fmt(c.total)} total</span></h2>
+  return `<h2 class="gh" style="--c:${ccol(c.key)}"><span class="cico">${icon(c.key)}</span>${esc(c.label)}<span class="n">${fmt(c.total)} total</span></h2>
     <div class="grid">${mine.map(card).join("")}</div>`;
 }).join("") || `<p class="empty">No activities yet. Hover the notch and add one.</p>`;
 
@@ -638,7 +652,7 @@ function renderSessions() {
   list.forEach(s => { const g = groups[groups.length - 1]; if (g && g.name === s.group) g.items.push(s); else groups.push({name: s.group, items: [s]}); });
   $("groups").innerHTML = groups.map(g => `<div class="ghead">${esc(g.name)}</div><div class="list">` + g.items.map(s =>
     `<div class="li" style="--c:${ccol(s.category)}"><span class="cico">${icon(s.category)}</span>
-      <div><div class="t">${esc(s.subject)}${s.detail ? ` · ${esc(s.detail)}` : ""}</div><div class="d">${CAT[s.category].label} · ${s.start}–${s.end} · planned ${Math.round(s.planned)} min</div></div>
+      <div><div class="t">${esc(s.subject)}${s.detail ? ` · ${esc(s.detail)}` : ""}</div><div class="d">${esc(CAT[s.category].label)} · ${s.start}–${s.end} · planned ${Math.round(s.planned)} min</div></div>
       <div class="r"><div class="v">${s.actual >= 10 ? Math.round(s.actual) : s.actual}<small>min</small></div><div class="res ${result(s)}">${LABEL[result(s)]}</div></div></div>`).join("") + `</div>`).join("")
     || `<p class="empty">No sessions match.</p>`;
 }
