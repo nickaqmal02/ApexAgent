@@ -57,10 +57,11 @@ class ShareStack(Stack):
                                comment="StudyNotch shared reports")
         site_url = f"https://{dist.distribution_domain_name}"
 
-        # The page itself, cached at the edge for a day (new deploys invalidate it)
+        # The page itself: a day at the edge (new deploys invalidate it), but only a minute in browsers,
+        # so people who opened a link before get a new version of the page without a hard refresh
         s3deploy.BucketDeployment(self, "Page", sources=[s3deploy.Source.asset(str(HERE / "site"))],
                                   destination_bucket=bucket, distribution=dist, distribution_paths=["/app/*"],
-                                  cache_control=[s3deploy.CacheControl.from_string("public, max-age=86400")],
+                                  cache_control=[s3deploy.CacheControl.from_string("public, max-age=60, s-maxage=86400")],
                                   prune=False)   # never delete users' data/ files
 
         # The API: one function, three routes, behind a Function URL (no API Gateway)
