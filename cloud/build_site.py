@@ -17,9 +17,9 @@ OUT = Path(__file__).resolve().parent / "site" / "app" / "index.html"
 LOADER = """<script>
 (async () => {
   const id = location.pathname.split("/").filter(Boolean).pop() || "";
-  let data = null;
+  let data = null, loaded = "";
   if (/^[A-Za-z0-9]{12}$/.test(id)) {
-    try { const r = await fetch(`/data/${id}.json`, {cache: "no-cache"}); if (r.ok) data = await r.json(); } catch (_) {}
+    try { const r = await fetch(`/data/${id}.json`, {cache: "no-cache"}); if (r.ok) { loaded = await r.text(); data = JSON.parse(loaded); } } catch (_) {}
   }
   if (!data) {
     document.title = "Link not active";
@@ -31,6 +31,68 @@ LOADER = """<script>
   const s = document.createElement("script");
   s.textContent = document.getElementById("report-main").textContent;
   document.body.appendChild(s);
+
+  // ---- live: what the owner is doing right now, and a fresh report when it changes ----
+  // Everything read from the status file is written with textContent, never as markup.
+  const css = document.createElement("style");
+  css.textContent = "@keyframes livepulse{0%{box-shadow:0 0 0 0 var(--lc)}70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}"
+    + "#live{position:sticky;top:10px;z-index:60;display:none;align-items:center;gap:11px;margin:0 0 14px;padding:12px 15px;border-radius:18px;"
+    + "background:var(--glass,#fff);border:1px solid var(--glass-edge,#0002);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);"
+    + "box-shadow:var(--glass-shadow,0 6px 20px #0002);font:600 15px var(--text,system-ui);color:var(--ink);--lc:var(--green)}"
+    + "#live i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--lc);animation:livepulse 1.6s ease-out infinite}"
+    + "#live.still i{animation:none;opacity:.6}"
+    + "#live span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+    + "#live small{display:block;font:500 12px var(--text,system-ui);color:var(--ink2);margin-top:1px}"
+    + "#live b{font:700 20px var(--round,system-ui);font-variant-numeric:tabular-nums}";
+  document.head.appendChild(css);
+  const live = document.createElement("div"); live.id = "live"; live.setAttribute("role", "status");
+  const dot = document.createElement("i"), label = document.createElement("span"), sub = document.createElement("small"), clock = document.createElement("b");
+  live.append(dot, label, clock);
+  const wrap = document.querySelector(".wrap") || document.body;
+  wrap.insertBefore(live, wrap.firstChild);
+
+  let now = null, active = false;
+  const mmss = (sec) => { sec = Math.max(0, Math.ceil(sec)); return String(Math.floor(sec / 60)).padStart(2, "0") + ":" + String(sec % 60).padStart(2, "0"); };
+  function draw() {
+    const n = now, t = Date.now() / 1000;
+    let show = false;
+    if (n && typeof n === "object" && typeof n.updatedAt === "number" && typeof n.remaining === "number") {
+      const paused = n.state === "paused";
+      const left = n.remaining - (paused ? 0 : t - n.updatedAt);
+      // a status nobody ended (the computer went to sleep) fades out by itself
+      show = ((n.state === "running" || n.state === "break") && left > -30) || (paused && t - n.updatedAt < 3 * 3600);
+      if (show) {
+        const name = typeof n.name === "string" ? n.name : "Something";
+        label.textContent = n.state === "break" ? "On a break" : name;
+        sub.textContent = n.state === "break" ? "after " + name : paused ? "Paused" : (typeof n.detail === "string" && n.detail ? n.detail + " · " : "") + "doing this now";
+        label.appendChild(sub);
+        clock.textContent = mmss(left);
+        live.classList.toggle("still", paused);
+        live.style.setProperty("--lc", n.state === "break" ? "var(--blue)" : /^#[0-9a-f]{6}$/i.test(n.color || "") ? n.color : "var(--green)");
+      }
+    }
+    live.style.display = show ? "flex" : "none";
+    if (active && !show) setTimeout(checkReport, 6000);      // it just ended: the report is about to change
+    active = show;
+  }
+  async function pollNow() {
+    if (document.hidden) return;
+    try { const r = await fetch(`/data/${id}.now.json`, {cache: "no-store"}); now = r.ok ? await r.json() : null; } catch (_) {}
+    draw();
+  }
+  // The report itself: when the copy on the server is no longer the one on screen, load the new one
+  async function checkReport() {
+    if (document.hidden) return;
+    try {
+      const r = await fetch(`/data/${id}.json`, {cache: "no-cache"});
+      if (r.status === 403 || r.status === 404 || (r.ok && (await r.text()) !== loaded)) location.reload();
+    } catch (_) {}
+  }
+  pollNow();
+  setInterval(pollNow, 5000);
+  setInterval(draw, 1000);
+  setInterval(checkReport, 15000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { pollNow(); checkReport(); } });
 })();
 </script>"""
 

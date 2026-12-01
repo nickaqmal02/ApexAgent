@@ -3,6 +3,7 @@
 Routes
   POST /register   -> {shareId, secret, url}       new link; stores only sha256(secret)
   PUT  /report     (Bearer secret, X-Share-Id)     saves data/<shareId>.json after checks
+  PUT  /now        (Bearer secret, X-Share-Id)     saves data/<shareId>.now.json: what is running right now
   POST /stop       (Bearer secret, X-Share-Id)     revokes the link and deletes its JSON
 
 Design notes (docs/architecture/share-v1-architecture.html):
@@ -22,7 +23,11 @@ import string
 import time
 
 MAX_BYTES = 200_000
-MIN_SECONDS_BETWEEN_UPLOADS = 60
+MIN_SECONDS_BETWEEN_UPLOADS = 10    # a tick shows on the web within seconds
+# "Now" (what is running this moment): a tiny file the open page reads every few seconds
+MIN_SECONDS_BETWEEN_NOW = 3
+MAX_NOW_BYTES = 600
+NOW_STATES = {"running", "paused", "break", "idle"}
 ALLOWED_KEYS = {"subjects", "subjectCategory", "habits", "heat", "categories", "days", "bySubject",
                 "totals", "sessions", "generated", "shared"}
 REQUIRED_KEYS = {"habits", "heat", "categories", "totals"}
@@ -73,6 +78,8 @@ def handler(event, context=None):
             res = register(http.get("sourceIp") or "unknown")
         elif route == "PUT /report":
             res = upload(event, headers, share_id)
+        elif route == "PUT /now":
+            res = now(event, headers, share_id)
         elif route == "POST /stop":
             res = stop(headers, share_id)
         else:
@@ -168,8 +175,58 @@ def upload(event, headers, share_id):
     table, s3 = clients()
     s3.put_object(Bucket=os.environ["BUCKET"], Key=f"data/{share_id}.json",
                   Body=json.dumps(data, separators=(",", ":")).encode(),
-                  ContentType="application/json", CacheControl="max-age=60")
+                  ContentType="application/json", CacheControl="max-age=5")
     table.update_item(Key={"shareId": share_id}, UpdateExpression="SET lastUpload = :t",
+                      ExpressionAttributeValues={":t": int(time.time())})
+    return reply(200, {"ok": True})
+
+
+def clean_now(data):
+    """Only the known fields, each checked: nothing else from the request reaches the file."""
+    if not isinstance(data, dict) or data.get("state") not in NOW_STATES:
+        return None
+    out = {"state": data["state"], "updatedAt": int(time.time())}
+    if out["state"] == "idle":
+        return out
+
+    def text(key, limit):
+        v = data.get(key)
+        return v[:limit] if isinstance(v, str) and v else None
+
+    def number(key, top):
+        v = data.get(key)
+        return max(0, min(top, v)) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+    color = data.get("color")
+    fields = {"name": text("name", 40), "detail": text("detail", 24),
+              "color": color if isinstance(color, str) and len(color) == 7 and color[0] == "#"
+              and all(c in string.hexdigits for c in color[1:]) else None,
+              "remaining": number("remaining", 6 * 3600),     # seconds left when this was sent
+              "planned": number("planned", 600)}               # minutes
+    out.update({k: v for k, v in fields.items() if v is not None})
+    return out if "remaining" in out else None
+
+
+def now(event, headers, share_id):
+    item, status = authorised(headers, share_id)
+    if not item:
+        return reply(status)
+    if time.time() - int(item.get("lastNow", 0)) < MIN_SECONDS_BETWEEN_NOW:
+        return reply(429, {"error": "too soon"})
+    raw = body_bytes(event)
+    if len(raw) > MAX_NOW_BYTES:
+        return reply(413, {"error": "too large"})
+    try:
+        data = clean_now(json.loads(raw))
+    except ValueError:
+        data = None
+    if data is None:
+        return reply(400, {"error": "not a status"})
+    table, s3 = clients()
+    s3.put_object(Bucket=os.environ["BUCKET"], Key=f"data/{share_id}.now.json",
+                  Body=json.dumps(data, separators=(",", ":")).encode(),
+                  ContentType="application/json", CacheControl="max-age=2")
+    table.update_item(Key={"shareId": share_id}, UpdateExpression="SET lastNow = :t",
                       ExpressionAttributeValues={":t": int(time.time())})
     return reply(200, {"ok": True})
 
@@ -182,4 +239,5 @@ def stop(headers, share_id):
     table.update_item(Key={"shareId": share_id}, UpdateExpression="SET revoked = :r",
                       ExpressionAttributeValues={":r": True})
     s3.delete_object(Bucket=os.environ["BUCKET"], Key=f"data/{share_id}.json")
+    s3.delete_object(Bucket=os.environ["BUCKET"], Key=f"data/{share_id}.now.json")
     return reply(200, {"stopped": True})

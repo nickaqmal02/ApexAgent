@@ -80,6 +80,30 @@ class ShareApiTests(unittest.TestCase):
         key = next(k for k in h._table.items if k.startswith("limit#"))
         self.assertEqual(h.handler(ev("PUT", "/report", REPORT, secret="x", share_id=key))["statusCode"], 404)
 
+    def test_now_keeps_only_checked_fields_and_is_removed_on_stop(self):
+        b = self.register()
+        body = {"state": "running", "name": "Recite Quran" + "x" * 80, "detail": "<img src=x>", "color": "red;x",
+                "remaining": 900, "planned": 15, "extra": {"anything": 1}}
+        r = h.handler(ev("PUT", "/now", body, secret=b["secret"], share_id=b["shareId"]))
+        self.assertEqual(r["statusCode"], 200)
+        saved, _, cache = h._s3.objects[f"data/{b['shareId']}.now.json"]
+        saved = json.loads(saved)
+        self.assertEqual(set(saved), {"state", "updatedAt", "name", "detail", "remaining", "planned"})   # no colour, no extra
+        self.assertEqual(len(saved["name"]), 40)
+        self.assertEqual(cache, "max-age=2")
+        # at once again: too soon
+        self.assertEqual(h.handler(ev("PUT", "/now", {"state": "idle"}, secret=b["secret"], share_id=b["shareId"]))["statusCode"], 429)
+        h.handler(ev("POST", "/stop", {}, secret=b["secret"], share_id=b["shareId"]))
+        self.assertNotIn(f"data/{b['shareId']}.now.json", h._s3.objects)
+
+    def test_now_refuses_junk_and_strangers(self):
+        b = self.register()
+        for body in ({"state": "dancing"}, {"state": "running"}, "not json", ["running"], {"state": "running", "remaining": "soon"}):
+            r = h.handler(ev("PUT", "/now", body if isinstance(body, str) else json.dumps(body), secret=b["secret"], share_id=b["shareId"]))
+            self.assertEqual(r["statusCode"], 400, body)
+            h._table.items[b["shareId"]]["lastNow"] = 0
+        self.assertEqual(h.handler(ev("PUT", "/now", {"state": "idle"}, secret="wrong", share_id=b["shareId"]))["statusCode"], 403)
+
     def test_register_gives_link_and_stores_only_a_hash(self):
         b = self.register()
         self.assertEqual(len(b["shareId"]), 12)
@@ -96,7 +120,7 @@ class ShareApiTests(unittest.TestCase):
         saved = json.loads(body)
         self.assertEqual(saved["sessions"], [])
         self.assertTrue(saved["shared"])
-        self.assertEqual((ctype, cache), ("application/json", "max-age=60"))
+        self.assertEqual((ctype, cache), ("application/json", "max-age=5"))
 
     def test_wrong_secret_is_refused(self):
         b = self.register()
