@@ -440,8 +440,11 @@ final class StudyModel: ObservableObject {
         choosing = nil
         choosingTick = false
         let end = Date()
+        // A tick counts for the day it is ticked. Just after midnight, "started 20 minutes ago" would be
+        // yesterday and today's dot would stay empty, so the start never goes back past midnight.
+        let start = max(end.addingTimeInterval(-item.minutes * 60), Calendar.current.startOfDay(for: end))
         store.appendSession(subject: item.name, category: item.category, detail: chosen, plannedMin: item.minutes,
-                            actualMin: item.minutes, startedAt: end.addingTimeInterval(-item.minutes * 60), endedAt: end, completed: true)
+                            actualMin: item.minutes, startedAt: start, endedAt: end, completed: true)
         todayMinutes = store.todayMinutes()
         todayDone = store.todayDoneDetails()
         let label: String = chosen.map { "\(item.name) · \($0)" } ?? item.name
