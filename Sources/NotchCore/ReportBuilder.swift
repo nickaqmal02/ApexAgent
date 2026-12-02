@@ -277,6 +277,17 @@ public enum ReportBuilder {
     }
 
     // For host apps: the report JSON for the data in this folder
+    // The copy for the web. withSessions: the owner's choice; the newest maxSharedSessions rows (start
+    // and end times included), so the upload stays small.
+    public static let maxSharedSessions = 200
+
+    public static func sharedJSON(dataFolder: URL, withSessions: Bool, now: Date = Date()) -> Data {
+        var d = build(store: StudyStore(folder: dataFolder), forSharing: !withSessions, now: now)
+        d["shared"] = true
+        if let all = d["sessions"] as? [[String: Any]] { d["sessions"] = Array(all.prefix(maxSharedSessions)) }   // already newest first
+        return (try? JSONSerialization.data(withJSONObject: d, options: [.sortedKeys])) ?? Data("{}".utf8)
+    }
+
     public static func json(dataFolder: URL, forSharing: Bool = false, now: Date = Date()) -> Data {
         json(store: StudyStore(folder: dataFolder), forSharing: forSharing, now: now)
     }

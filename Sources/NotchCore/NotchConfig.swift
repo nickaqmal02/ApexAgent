@@ -1,5 +1,21 @@
 import Foundation
 
+// What is running in the notch this moment, for a shared report page to show live.
+// state: "running", "paused", "break" or "idle" (nothing running; the other fields are then unused).
+public struct NowStatus: Sendable, Equatable {
+    public var state: String
+    public var name: String?
+    public var detail: String?      // the choice picked, e.g. which prayer
+    public var color: String?       // the category's colour, "#rrggbb"
+    public var remaining: Double    // seconds left when this was made
+    public var planned: Double      // minutes
+
+    public init(state: String, name: String? = nil, detail: String? = nil, color: String? = nil, remaining: Double = 0, planned: Double = 0) {
+        self.state = state; self.name = name; self.detail = detail; self.color = color; self.remaining = remaining; self.planned = planned
+    }
+    public static let idle = NowStatus(state: "idle")
+}
+
 // What a host app (ApexAgent or StudyNotch) tells the notch when it starts it.
 public struct NotchConfig: Sendable {
     // Where subjects.json and study_sessions.csv live.
@@ -7,10 +23,14 @@ public struct NotchConfig: Sendable {
     // Called (on the main thread) when the study data changed enough that a report should be rebuilt.
     // ApexAgent runs scripts/study_report.py here; StudyNotch has no report builder yet, so it passes nil.
     public var onReportNeeded: (@Sendable () -> Void)?
+    // Called (on the main thread) when a session starts, pauses, resumes, stops or a break begins or
+    // ends, and every 30 seconds while one runs. StudyNotch sends it to the shared report page.
+    public var onNowChanged: (@Sendable (NowStatus) -> Void)?
 
-    public init(dataFolder: URL, onReportNeeded: (@Sendable () -> Void)? = nil) {
+    public init(dataFolder: URL, onReportNeeded: (@Sendable () -> Void)? = nil, onNowChanged: (@Sendable (NowStatus) -> Void)? = nil) {
         self.dataFolder = dataFolder
         self.onReportNeeded = onReportNeeded
+        self.onNowChanged = onNowChanged
     }
 
     // ~/Library/Application Support/StudyNotch: the normal place for an installed Mac app's data.

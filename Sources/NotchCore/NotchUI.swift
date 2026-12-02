@@ -449,7 +449,7 @@ public final class NotchController {
             notchWidth = right.minX - left.maxX
         }
 
-        let study = StudyModel(store: StudyStore(folder: config.dataFolder), onReportNeeded: config.onReportNeeded)
+        let study = StudyModel(store: StudyStore(folder: config.dataFolder), onReportNeeded: config.onReportNeeded, onNowChanged: config.onNowChanged)
         let model = NotchModel(notchWidth: notchWidth, notchHeight: notchHeight, study: study)
         let width: CGFloat = notchPanelWidth
         let height: CGFloat = notchHeight + notchPanelExtraHeight

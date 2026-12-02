@@ -61,3 +61,36 @@ private func folderWithData() -> URL {
     #expect(ReportBuilder.r1(0.25) == 0.2)
     #expect(ReportBuilder.pysum([0.1, 0.2, 0.3]) == 0.6)   // a plain reduce gives 0.6000000000000001
 }
+
+// The copy for the web carries the session list only when the owner shares it
+@Test func webCopyHasSessionsOnlyWhenTheOwnerSharesThem() throws {
+    let folder = folderWithData()
+    let with = try JSONSerialization.jsonObject(with: ReportBuilder.sharedJSON(dataFolder: folder, withSessions: true)) as? [String: Any]
+    let without = try JSONSerialization.jsonObject(with: ReportBuilder.sharedJSON(dataFolder: folder, withSessions: false)) as? [String: Any]
+    #expect(with?["shared"] as? Bool == true)
+    #expect((with?["sessions"] as? [[String: Any]])?.count == 3)
+    #expect((with?["sessions"] as? [[String: Any]])?.first?["start"] is String)
+    #expect(without?["shared"] as? Bool == true)
+    #expect((without?["sessions"] as? [Any])?.count == 0)
+}
+
+// The notch tells its host what is running: on start, pause, resume and stop, and not twice for the same thing
+private final class Seen: @unchecked Sendable { var list: [NowStatus] = [] }
+
+@MainActor @Test func theNotchTellsWhatIsRunningNow() {
+    let seen = Seen()
+    let store = StudyStore(folder: FileManager.default.temporaryDirectory.appendingPathComponent("now-tests-\(UUID().uuidString)"))
+    store.saveSubjects([Subject(name: "Recite Quran", minutes: 15, category: .soul)])
+    let study = StudyModel(store: store, onNowChanged: { seen.list.append($0) })
+    let item = study.subjects.first { $0.name == "Recite Quran" }!
+    study.start(item)
+    study.tellNow()                 // nothing changed: not said again
+    study.togglePause()
+    study.togglePause()
+    study.stop(completed: false)
+    #expect(seen.list.map(\.state) == ["running", "paused", "running", "idle"])
+    #expect(seen.list[0].name == "Recite Quran")
+    #expect(seen.list[0].color == "#c98500")
+    #expect(seen.list[0].remaining == 900)
+    #expect(seen.list[0].planned == 15)
+}

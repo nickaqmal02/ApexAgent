@@ -71,6 +71,17 @@ struct StudyCategory: Hashable, Identifiable, Codable, Sendable {
         }
     }
 
+    // The same colour as text, for the shared page's live banner
+    var hex: String {
+        switch self {
+        case .academic: return "#3987e5"
+        case .health: return "#199e70"
+        case .soul: return "#c98500"
+        case .personal: return "#d55181"
+        default: return customInfo?.color ?? "#8e8e93"
+        }
+    }
+
     var next: StudyCategory {
         let all = Self.allCases
         guard let i = all.firstIndex(of: self) else { return .academic }
@@ -367,15 +378,20 @@ final class StudyModel: ObservableObject {
     let store: StudyStore
     // Set by the host app: rebuild (and maybe upload) the report. nil = no report builder.
     private let onReportNeeded: (@Sendable () -> Void)?
+    // Set by the host app: what is running right now, for the shared page. nil = nobody listens.
+    private let onNowChanged: (@Sendable (NowStatus) -> Void)?
+    private var lastNowKey: String = ""
+    private var lastNowAt: Date = .distantPast
     // Set by the notch window: typing a new subject needs the keyboard
     var onNeedKeyboard: (() -> Void)?
     private var endDate: Date? = nil
     private var startedAt: Date? = nil
     private var tick: Timer? = nil
 
-    init(store: StudyStore, onReportNeeded: (@Sendable () -> Void)? = nil) {
+    init(store: StudyStore, onReportNeeded: (@Sendable () -> Void)? = nil, onNowChanged: (@Sendable (NowStatus) -> Void)? = nil) {
         self.store = store
         self.onReportNeeded = onReportNeeded
+        self.onNowChanged = onNowChanged
         StudyCategory.custom = store.loadCategories()
         categories = StudyCategory.allCases
         let loaded = store.loadSubjects()
@@ -460,6 +476,31 @@ final class StudyModel: ObservableObject {
     }
 
     // Tapping a tile: activities with options ask first (Pray → which prayer), the rest start now
+    // What is running this moment
+    var nowStatus: NowStatus {
+        if let name = subject {
+            return NowStatus(state: paused ? "paused" : "running", name: name, detail: detail, color: categoryOf(name).hex,
+                             remaining: remaining.rounded(), planned: plannedMinutes)
+        }
+        if let name = breakFor {
+            return NowStatus(state: paused ? "paused" : "break", name: name, remaining: remaining.rounded(), planned: 0)
+        }
+        return .idle
+    }
+
+    // Tell the host what is running now. Only when it changed, unless again is true (the 30-second
+    // repeat while a session runs, so one lost message cannot leave the shared page blank).
+    func tellNow(again: Bool = false) {
+        guard let onNowChanged else { return }
+        let s = nowStatus
+        let key = [s.state, s.name ?? "", s.detail ?? "", endDate.map { String(Int($0.timeIntervalSince1970)) } ?? "",
+                   paused ? String(Int(remaining)) : ""].joined(separator: "|")
+        if key == lastNowKey && !again { return }
+        lastNowKey = key
+        lastNowAt = Date()
+        onNowChanged(s)
+    }
+
     func tap(_ item: Subject) {
         choosingTick = false
         if item.options.isEmpty { start(item) } else { choosing = item }
@@ -484,6 +525,7 @@ final class StudyModel: ObservableObject {
             MainActor.assumeIsolated { self.update() }
         }
         print("📚 study started: \(subjectLabel ?? name), \(plannedMinutes) min")
+        tellNow()
     }
 
     // Uses the end time, not a counter, so the clock stays right even if the Mac is busy
@@ -492,6 +534,8 @@ final class StudyModel: ObservableObject {
         remaining = max(0, end.timeIntervalSinceNow)
         if remaining <= 0 {
             if resting { endBreak(finished: true) } else { stop(completed: true) }
+        } else if Date().timeIntervalSince(lastNowAt) > 30 {
+            tellNow(again: true)
         }
     }
 
@@ -503,6 +547,7 @@ final class StudyModel: ObservableObject {
         } else {
             paused = true
         }
+        tellNow()
     }
 
     // Ask the host app to rebuild the report (ApexAgent: study_report.py, optionally uploading it).
@@ -550,6 +595,7 @@ final class StudyModel: ObservableObject {
                 }
             }
         }
+        tellNow()
     }
 
     private func startBreak(for name: String, minutes: Double) {
@@ -563,6 +609,7 @@ final class StudyModel: ObservableObject {
             MainActor.assumeIsolated { self.update() }
         }
         print("☕ break started after \(name): \(minutes) min")
+        tellNow()
     }
 
     // finished = the break ran out (sound + "break over" notice); false = skipped or replaced by a new session
@@ -573,6 +620,7 @@ final class StudyModel: ObservableObject {
         endDate = nil
         paused = false
         print("☕ break \(finished ? "over" : "skipped")")
+        tellNow()
         if finished {
             NSSound(named: "Hero")?.play()
             breakOver = true
