@@ -23,11 +23,12 @@ private func tempStore() -> StudyStore {
 
 @Test func sessionsAreCountedForToday() {
     let store = tempStore()
-    let now = Date()
+    // both start today whatever the time is (just after midnight, "25 minutes ago" would be yesterday)
+    let now = Date(), midnight = Calendar.current.startOfDay(for: now)
     store.appendSession(subject: "SQL", category: .academic, detail: nil, plannedMin: 25, actualMin: 25,
-                        startedAt: now.addingTimeInterval(-1500), endedAt: now, completed: true)
+                        startedAt: max(midnight, now.addingTimeInterval(-1500)), endedAt: now, completed: true)
     store.appendSession(subject: "SQL", category: .academic, detail: nil, plannedMin: 25, actualMin: 10,
-                        startedAt: now.addingTimeInterval(-600), endedAt: now, completed: false)
+                        startedAt: max(midnight, now.addingTimeInterval(-600)), endedAt: now, completed: false)
     #expect(store.todayMinutes()["SQL"] == 35)
     let text = (try? String(contentsOf: store.sessionsURL, encoding: .utf8)) ?? ""
     #expect(text.hasPrefix(StudyStore.header))

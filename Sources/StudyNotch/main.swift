@@ -60,6 +60,10 @@ final class MenuBar: NSObject, NSMenuDelegate {
                 if let last { note(menu, "Updated \(RelativeDateTimeFormatter().localizedString(for: last, relativeTo: Date()))") }
                 add(menu, "Copy Link", #selector(copyLink), key: "c")
                 add(menu, "Open Link in Browser", #selector(openLink))
+                menu.addItem(.separator())
+                check(menu, "Show What I Am Doing Now", #selector(toggleLive), on: share.live)
+                check(menu, "Show My Session List", #selector(toggleSessions), on: share.sharesSessions)
+                menu.addItem(.separator())
                 add(menu, "Stop Sharing", #selector(stopSharing))
             }
             if let err = share.lastError { note(menu, err) }
@@ -73,6 +77,11 @@ final class MenuBar: NSObject, NSMenuDelegate {
         let i = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
         i.target = self
     }
+    private func check(_ menu: NSMenu, _ title: String, _ action: Selector, on: Bool) {
+        let i = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+        i.target = self
+        i.state = on ? .on : .off
+    }
     private func note(_ menu: NSMenu, _ title: String) {
         menu.addItem(withTitle: title, action: nil, keyEquivalent: "").isEnabled = false
     }
@@ -82,6 +91,9 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
     @objc private func startSharing() { Task { await share?.start() } }
     @objc private func stopSharing() { Task { await share?.stop() } }
+    // The two switches: what is running right now, and the list of sessions with their times
+    @objc private func toggleLive() { Task { guard let share else { return }; await share.setLive(!share.live) } }
+    @objc private func toggleSessions() { Task { guard let share else { return }; await share.setSharesSessions(!share.sharesSessions) } }
     @objc private func copyLink() {
         guard case .on(let url, _)? = share?.state else { return }
         NSPasteboard.general.clearContents()
@@ -108,7 +120,10 @@ MainActor.assumeIsolated {
     menuBar.install()
     let config = NotchConfig(dataFolder: folder, onReportNeeded: {
         MainActor.assumeIsolated { menuBar.dataChanged() }   // NotchCore calls this on the main thread
+    }, onNowChanged: { status in
+        MainActor.assumeIsolated { menuBar.share?.now(status) }   // the shared page shows it within seconds
     })
+    menuBar.share?.now(.idle)   // nothing is running yet: clear a status left behind if the app was closed mid-session
     NotchController.shared.start(config: config)
     objc_setAssociatedObject(app, "studynotch.menubar", menuBar, .OBJC_ASSOCIATION_RETAIN)   // keep it alive
 }

@@ -35,10 +35,12 @@ class ShareStack(Stack):
                            lifecycle_rules=[s3.LifecycleRule(prefix="data/", expiration=Duration.days(90))],
                            removal_policy=RemovalPolicy.DESTROY, auto_delete_objects=True)
 
-        # One small row per link: shareId -> sha256(secret), createdAt, lastUpload, revoked
+        # One small row per link: shareId -> sha256(secret), createdAt, lastUpload, revoked.
+        # The daily counters for new links live here too and carry expiresAt, so they clean themselves up.
         table = ddb.Table(self, "ShareKeys",
                           partition_key=ddb.Attribute(name="shareId", type=ddb.AttributeType.STRING),
                           billing_mode=ddb.BillingMode.PAY_PER_REQUEST,
+                          time_to_live_attribute="expiresAt",
                           removal_policy=RemovalPolicy.DESTROY)
 
         # Public front door; reads the bucket through Origin Access Control (bucket stays private)
@@ -55,10 +57,11 @@ class ShareStack(Stack):
                                comment="StudyNotch shared reports")
         site_url = f"https://{dist.distribution_domain_name}"
 
-        # The page itself, cached at the edge for a day (new deploys invalidate it)
+        # The page itself: a day at the edge (new deploys invalidate it), but only a minute in browsers,
+        # so people who opened a link before get a new version of the page without a hard refresh
         s3deploy.BucketDeployment(self, "Page", sources=[s3deploy.Source.asset(str(HERE / "site"))],
                                   destination_bucket=bucket, distribution=dist, distribution_paths=["/app/*"],
-                                  cache_control=[s3deploy.CacheControl.from_string("public, max-age=86400")],
+                                  cache_control=[s3deploy.CacheControl.from_string("public, max-age=60, s-maxage=86400")],
                                   prune=False)   # never delete users' data/ files
 
         # The API: one function, three routes, behind a Function URL (no API Gateway)

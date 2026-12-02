@@ -7,8 +7,9 @@ import Security
 // No account: the first time, the API gives this Mac a public share id (it goes in the link) and a
 // private secret. The secret lives in the macOS Keychain; the share id and link live in share.json
 // next to the study data. Every upload sends the secret; the server keeps only its hash.
-// Only the report summary is sent (ReportBuilder forSharing: no raw sessions), at most every 15
-// minutes and only when it changed.
+// The report summary is sent, with the newest sessions unless the owner switches that off, only when
+// it changed and a few seconds apart at most. While a timer runs, a tiny "doing now" status is sent
+// too (the owner can switch that off as well), so the open page shows it within seconds.
 
 // MARK: - Keychain (one generic-password item per Mac user)
 
@@ -43,13 +44,18 @@ struct ShareState: Codable, Equatable {
     var url: String
     var lastUpload: Date? = nil
     var lastHash: String? = nil
+    // The owner's two switches. nil (a file from an older version) counts as on.
+    var live: Bool? = nil
+    var sessions: Bool? = nil
 }
 
 // MARK: - Manager
 
 @MainActor
 public final class ShareManager: ObservableObject {
-    public static let minInterval: TimeInterval = 15 * 60   // at most one upload per 15 minutes
+    // The service refuses uploads under 10 seconds apart, so a little over that: a tick shows on the
+    // web within seconds, and several quick changes go up together.
+    public static let minInterval: TimeInterval = 12
 
     let api: URL
     let dataFolder: URL
@@ -60,6 +66,8 @@ public final class ShareManager: ObservableObject {
     private var saved: ShareState?
     private var pending: Timer?
     private var busy = false
+    private var nowLatest: NowStatus?   // the newest "doing now" status not sent yet
+    private var nowBusy = false         // one sender at a time
 
     // What the menu needs to show
     public enum ShareStateView: Equatable { case off, working, on(url: String, lastUpload: Date?) }
@@ -76,6 +84,66 @@ public final class ShareManager: ObservableObject {
     }
 
     public var isOn: Bool { if case .on = state { return true } else { return false } }
+
+    // MARK: The owner's switches
+
+    // Show what is running right now on the page
+    public var live: Bool { saved?.live ?? true }
+    // Include the list of sessions (with start and end times) in the report
+    public var sharesSessions: Bool { saved?.sessions ?? true }
+
+    public func setLive(_ on: Bool) async {
+        if !on { await sendNow(.idle) }          // clears what the page shows
+        saved?.live = on
+        persist()
+    }
+
+    public func setSharesSessions(_ on: Bool) async {
+        saved?.sessions = on
+        persist()
+        await upload(force: false)               // the web copy changes with it
+    }
+
+    // MARK: Doing now
+
+    // What is running this moment (or .idle). Only when sharing is on and the owner allows it.
+    public func now(_ status: NowStatus) {
+        guard isOn, live else { return }
+        Task { await sendNow(status) }
+    }
+
+    // The newest status wins: if several arrive while one is being sent, only the last goes out next.
+    // A failure is silent; the notch repeats the status every 30 seconds while a session runs.
+    private func sendNow(_ status: NowStatus) async {
+        nowLatest = status
+        if nowBusy { return }
+        nowBusy = true
+        defer { nowBusy = false }
+        var tries = 0
+        while let next = nowLatest, let s = saved, let secret = ShareKeychain.read() {
+            nowLatest = nil
+            var body: [String: Any] = ["state": next.state]
+            if next.state != "idle" {
+                body["remaining"] = next.remaining
+                body["planned"] = next.planned
+                if let v = next.name { body["name"] = v }
+                if let v = next.detail { body["detail"] = v }
+                if let v = next.color { body["color"] = v }
+            }
+            guard let data = try? JSONSerialization.data(withJSONObject: body) else { continue }
+            do {
+                _ = try await call("PUT", "now", body: data, secret: secret, shareId: s.shareId)
+                tries = 0
+            } catch ShareError.tooSoon where tries < 3 {
+                // sent again too quickly (start, then stop at once): wait, then send the newest
+                tries += 1
+                if nowLatest == nil { nowLatest = next }
+                try? await Task.sleep(nanoseconds: 3_300_000_000)
+            } catch {
+                tries = 0
+            }
+        }
+    }
 
     // MARK: Turn on / off
 
@@ -126,7 +194,7 @@ public final class ShareManager: ObservableObject {
 
     func upload(force: Bool) async {
         guard var s = saved, let secret = ShareKeychain.read() else { return }
-        let data = ReportBuilder.json(dataFolder: dataFolder, forSharing: true)
+        let data = ReportBuilder.sharedJSON(dataFolder: dataFolder, withSessions: s.sessions ?? true)
         let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         if !force {
             if hash == s.lastHash { return }   // nothing new to show

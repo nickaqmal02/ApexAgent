@@ -347,8 +347,9 @@ const D = __DATA__;
       v[nk] = x; }
     return v; };
   tidy(D); }
-// A shared copy (StudyNotch "Share my report") carries no raw sessions: hide the Sessions tab there
-if (D.shared) { const a = document.querySelector('.tabbar a[href="#sessions"]'); if (a) a.remove(); }
+// A shared copy shows the Sessions tab only when its owner chose to include the session list
+if (!Array.isArray(D.sessions)) D.sessions = [];
+if (D.shared && !D.sessions.length) { const a = document.querySelector('.tabbar a[href="#sessions"]'); if (a) a.remove(); }
 const NS = "http://www.w3.org/2000/svg";
 const T = D.totals;
 // Colour follows the category, never the subject's rank, so it means the same thing on every view

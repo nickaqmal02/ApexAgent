@@ -15,6 +15,17 @@ Homebrew builds it on your Mac (it needs Apple's Command Line Tools: `xcode-sele
 Your data stays on your Mac in `~/Library/Application Support/StudyNotch/`.
 Stop it with `brew services stop studynotch`; remove it with `brew uninstall studynotch`.
 
+### Share your report on the web (off until you turn it on)
+
+The timer icon in the menu bar → **Share My Report on the Web…** gives you a private link to open on
+your phone or send to a friend. No account: the link's key is kept in your Keychain.
+
+- **Live:** while a timer runs, the page shows what you are doing ("Recite Quran · 12:40 left") within
+  about 5 seconds, and it loads new ticks by itself. Switch it off with **Show What I Am Doing Now**.
+- **Sessions:** the page lists your newest 200 sessions with their start and end times. Switch that off
+  with **Show My Session List** to share habits and totals only.
+- **Stop Sharing** deletes the copy from the server and the link stops working.
+
 ## Package layout
 
 One Swift package, three parts:
