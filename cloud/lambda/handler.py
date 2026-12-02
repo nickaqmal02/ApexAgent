@@ -10,6 +10,7 @@ Design notes (docs/architecture/share-v1-architecture.html):
 - No accounts. The secret is the credential; the table keeps only its hash.
 - The S3 key comes from the verified share id, never from the request path.
 - Only JSON with the report's top-level keys, under MAX_BYTES, is stored. Nobody can host HTML here.
+- The session list is included only if the client sends it (an owner's choice), at most MAX_SESSIONS rows.
 - New links are counted per internet address and per day (rows "limit#<day>#..." in the same table,
   removed by the table's expiry); the address itself is never stored, only a hash of it with the day.
 """
@@ -23,6 +24,7 @@ import string
 import time
 
 MAX_BYTES = 200_000
+MAX_SESSIONS = 300
 MIN_SECONDS_BETWEEN_UPLOADS = 10    # a tick shows on the web within seconds
 # "Now" (what is running this moment): a tiny file the open page reads every few seconds
 MIN_SECONDS_BETWEEN_NOW = 3
@@ -170,7 +172,9 @@ def upload(event, headers, share_id):
         return reply(400, {"error": "not json"})
     if not isinstance(data, dict) or set(data) - ALLOWED_KEYS or not REQUIRED_KEYS <= set(data):
         return reply(400, {"error": "not a report"})
-    data["sessions"] = []          # never publish raw sessions, even if a client sent them
+    # The session list is the owner's choice (the app has a switch). Keep it a plain, bounded list.
+    sessions = data.get("sessions")
+    data["sessions"] = [x for x in sessions if isinstance(x, dict)][:MAX_SESSIONS] if isinstance(sessions, list) else []
     data["shared"] = True
     table, s3 = clients()
     s3.put_object(Bucket=os.environ["BUCKET"], Key=f"data/{share_id}.json",

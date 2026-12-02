@@ -112,13 +112,19 @@ class ShareApiTests(unittest.TestCase):
         self.assertNotIn(b["secret"], json.dumps(row))
         self.assertEqual(row["secretHash"], h.sha256(b["secret"]))
 
-    def test_upload_saves_json_without_sessions(self):
+    def test_upload_keeps_a_bounded_plain_session_list(self):
         b = self.register()
-        r = h.handler(ev("PUT", "/report", REPORT, b["secret"], b["shareId"]))
+        many = dict(REPORT, sessions=[{"subject": "x"}] * (h.MAX_SESSIONS + 50) + ["junk", 7])
+        r = h.handler(ev("PUT", "/report", many, b["secret"], b["shareId"]))
         self.assertEqual(r["statusCode"], 200)
         body, ctype, cache = h._s3.objects[f"data/{b['shareId']}.json"]
         saved = json.loads(body)
-        self.assertEqual(saved["sessions"], [])
+        self.assertEqual(len(saved["sessions"]), h.MAX_SESSIONS)
+        self.assertTrue(all(isinstance(x, dict) for x in saved["sessions"]))
+        # a client that sends none (or something that is not a list) shares none
+        h._table.items[b["shareId"]]["lastUpload"] = 0
+        h.handler(ev("PUT", "/report", dict(REPORT, sessions="all of them"), b["secret"], b["shareId"]))
+        self.assertEqual(json.loads(h._s3.objects[f"data/{b['shareId']}.json"][0])["sessions"], [])
         self.assertTrue(saved["shared"])
         self.assertEqual((ctype, cache), ("application/json", "max-age=5"))
 
