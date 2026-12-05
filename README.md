@@ -31,6 +31,20 @@ your phone or send to a friend. No account: the link's key is kept in your Keych
   with **Show My Session List** to share habits and totals only.
 - **Stop Sharing** deletes the copy from the server and the link stops working.
 
+### Prayer times (off until you turn them on)
+
+The timer icon in the menu bar → **Prayer Times**: tick **Count Down 10 Minutes Before Each Prayer**,
+pick your **Place** (a city, or **Somewhere Else…** with a latitude and longitude) and the **Method**
+used where you live. The menu then lists today's five times.
+
+- Ten minutes before each prayer the notch shows its name in gold and counts down to it, with a sound.
+  At the time it says **Now**. A running pomodoro is left alone: a small golden moon sits beside the clock.
+- Hover the notch for **Start Asar**, **Already prayed** and **Hide**. The first two need an activity
+  with that prayer among its choices, like **Pray** (Subuh, Zohor, Asar, Maghrib, Isyak).
+- The times are worked out on your Mac from the place and the date. Nothing is sent anywhere. They can
+  differ from your mosque's timetable by a few minutes. The choice is kept in `prayer.json`, the same
+  file KaizeNotch for Windows uses.
+
 ## Package layout
 
 One Swift package, three parts:

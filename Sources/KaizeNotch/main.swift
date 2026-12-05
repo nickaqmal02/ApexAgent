@@ -45,7 +45,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     // Rebuilt every time it opens, so the share state is always current
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        note(menu, "KaizeNotch: hover the notch to start")
+        note(menu, "KaizeNotch v\(AppVersion.current): hover the notch to start")
         menu.addItem(.separator())
         add(menu, "Open My Report", #selector(openReport), key: "r")
         if let share {
@@ -70,6 +70,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             if let err = share.lastError { note(menu, err) }
         }
         menu.addItem(.separator())
+        addPrayerMenu(menu)
         add(menu, "Show Data Folder", #selector(showData))
         menu.addItem(withTitle: "Quit KaizeNotch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
@@ -106,6 +107,101 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
     @objc private func showData() { NSWorkspace.shared.activateFileViewerSelecting([dataFolder]) }
 
+    // MARK: Prayer times (worked out on this Mac from the place chosen here; kept in prayer.json)
+
+    private func addPrayerMenu(_ menu: NSMenu) {
+        let s = PrayerSettings.load(folder: dataFolder)
+        let sub = NSMenu()
+        sub.autoenablesItems = false
+        menu.addItem(withTitle: "Prayer Times", action: nil, keyEquivalent: "").submenu = sub
+        check(sub, "Count Down \(Int(PrayerTimes.remindMinutes)) Minutes Before Each Prayer", #selector(togglePrayer), on: s.enabled)
+        if s.enabled {
+            sub.addItem(.separator())
+            for m in PrayerTimes.schedule(s) where m.day == 0 { note(sub, "\(m.name)   \(m.label)") }
+            if let name = NotchController.shared.prayerReminderName {
+                add(sub, "Hide the \(name) Reminder", #selector(hidePrayer))
+            }
+        }
+        sub.addItem(.separator())
+        let places = NSMenu()
+        places.autoenablesItems = false
+        for c in PrayerTimes.cities {
+            let i = places.addItem(withTitle: c.name, action: #selector(pickCity(_:)), keyEquivalent: "")
+            i.target = self
+            i.representedObject = c.name
+            i.state = c.name == s.city ? .on : .off
+        }
+        places.addItem(.separator())
+        let other = places.addItem(withTitle: "Somewhere Else…", action: #selector(otherPlace), keyEquivalent: "")
+        other.target = self
+        other.state = PrayerTimes.cities.contains { $0.name == s.city } ? .off : .on
+        sub.addItem(withTitle: "Place: \(s.city)", action: nil, keyEquivalent: "").submenu = places
+        let methods = NSMenu()
+        methods.autoenablesItems = false
+        for m in PrayerTimes.methods {
+            let i = methods.addItem(withTitle: m.label, action: #selector(pickMethod(_:)), keyEquivalent: "")
+            i.target = self
+            i.representedObject = m.key
+            i.state = m.key == s.method ? .on : .off
+        }
+        let label = PrayerTimes.methods.first { $0.key == s.method }?.label ?? s.method
+        sub.addItem(withTitle: "Method: \(label)", action: nil, keyEquivalent: "").submenu = methods
+        check(sub, "Hanafi Asar (the Later One)", #selector(toggleHanafi), on: s.hanafi)
+        sub.addItem(.separator())
+        note(sub, "Worked out on this Mac. Nothing is sent.")
+        note(sub, "A mosque's timetable can differ by a few minutes.")
+    }
+
+    private func changePrayer(_ change: (inout PrayerSettings) -> Void) {
+        var s = PrayerSettings.load(folder: dataFolder)
+        change(&s)
+        guard let ok = s.checked() else { NSSound.beep(); return }
+        ok.save(folder: dataFolder)
+        NotchController.shared.prayerSettingsChanged()
+    }
+    @objc private func togglePrayer() { changePrayer { $0.enabled.toggle() } }
+    @objc private func toggleHanafi() { changePrayer { $0.hanafi.toggle() } }
+    @objc private func hidePrayer() { NotchController.shared.hidePrayerReminder() }
+    @objc private func pickMethod(_ item: NSMenuItem) {
+        guard let key = item.representedObject as? String else { return }
+        changePrayer { $0.method = key }
+    }
+    // A city from the list brings its coordinates and its usual method
+    @objc private func pickCity(_ item: NSMenuItem) {
+        guard let name = item.representedObject as? String, let c = PrayerTimes.cities.first(where: { $0.name == name }) else { return }
+        changePrayer { $0.city = c.name; $0.lat = c.lat; $0.lon = c.lon; $0.method = c.method }
+    }
+    // Anywhere else: a name and the coordinates, typed in
+    @objc private func otherPlace() {
+        let s = PrayerSettings.load(folder: dataFolder)
+        let known = PrayerTimes.cities.contains { $0.name == s.city }
+        func field(_ value: String, _ hint: String) -> NSTextField {
+            let f = NSTextField(string: value)
+            f.placeholderString = hint
+            f.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+            return f
+        }
+        let name = field(known ? "" : s.city, "Name")
+        let lat = field(known ? "" : String(s.lat), "Latitude, like 3.139")
+        let lon = field(known ? "" : String(s.lon), "Longitude, like 101.687")
+        let stack = NSStackView(views: [name, lat, lon])
+        stack.orientation = .vertical
+        stack.spacing = 6
+        stack.frame = NSRect(x: 0, y: 0, width: 260, height: 84)
+        let alert = NSAlert()
+        alert.messageText = "Prayer times for somewhere else"
+        alert.informativeText = "Type a name and the place's latitude and longitude (a map shows them). South and west are negative."
+        alert.accessoryView = stack
+        alert.addButton(withTitle: "Save")
+        alert.addButton(withTitle: "Cancel")
+        alert.window.initialFirstResponder = name
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let number: (NSTextField) -> Double? = { Double($0.stringValue.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")) }
+        guard let la = number(lat), let lo = number(lon) else { NSSound.beep(); return }
+        changePrayer { $0.city = name.stringValue; $0.lat = la; $0.lon = lo }
+    }
+
     // After a session or an edit: refresh the local report file and (if sharing) the web copy
     func dataChanged() {
         ReportBuilder.writeLocalReport(dataFolder: dataFolder)
@@ -128,6 +224,9 @@ MainActor.assumeIsolated {
     })
     menuBar.share?.now(.idle)   // nothing is running yet: clear a status left behind if the app was closed mid-session
     NotchController.shared.start(config: config)
+    // A share that was on when the app last quit: catch up with anything new (data copied in, or
+    // sessions from another day), as the Windows version does. Also refreshes the local report.
+    menuBar.dataChanged()
     objc_setAssociatedObject(app, "kaizenotch.menubar", menuBar, .OBJC_ASSOCIATION_RETAIN)   // keep it alive
 }
 app.run()

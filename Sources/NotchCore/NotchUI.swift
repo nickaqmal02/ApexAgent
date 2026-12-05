@@ -96,7 +96,7 @@ final class NotchModel: ObservableObject {
 
     // Left side = padding 12 + pill padding 16 + icon 12 + gap 5 + text + 8 breathing room before the camera
     private var statusLeftNeeded: CGFloat {
-        let text: String? = study.subjectLabel ?? (study.resting ? "Break" : (study.breakOver ? "Break over" : study.justFinished))
+        let text: String? = study.subjectLabel ?? (study.resting ? "Break" : (study.breakOver ? "Break over" : study.justFinished)) ?? study.prayer?.name
         guard let text else { return 0 }
         return 12 + 16 + 12 + 5 + ceil((text as NSString).size(withAttributes: [.font: statusFont]).width) + 8
     }
@@ -393,6 +393,7 @@ struct NotchView: View {
             case .final: return studyRed
             }
         }
+        if study.prayer != nil && study.justFinished == nil && !study.breakOver { return prayerGold }
         if study.showsStatus { return studyGreen }
         return .clear
     }
@@ -484,6 +485,11 @@ public final class NotchController {
             }
         }
     }
+
+    // Prayer times, for the host app's menu: the settings file changed; which reminder shows; hide it
+    public func prayerSettingsChanged() { model?.study.reloadPrayer() }
+    public var prayerReminderName: String? { model?.study.prayer?.name }
+    public func hidePrayerReminder() { model?.study.hidePrayer() }
 
     // The black shape's area on screen (AppKit y grows upward, so the top is screen maxY)
     // Clipped to this screen: a monitor placed above the MacBook starts right at its top edge,
