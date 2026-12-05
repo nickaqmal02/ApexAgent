@@ -73,11 +73,16 @@ final class NotchModel: ObservableObject {
     var size: CGSize {
         if hovering || (!expanded && study.showsStatus) {
             let s = statusSides
-            return CGSize(width: s.left + notchWidth + s.right, height: notchHeight + (hovering ? studyPickerHeight : 0))
+            return CGSize(width: s.left + notchWidth + s.right,
+                          height: notchHeight + (hovering ? studyPickerHeight : (prayerBelow ? prayerLineHeight : 0)))
         }
         if expanded { return CGSize(width: notchWidth + 96, height: notchHeight + (labelLines == 2 ? 46 : 28)) }
         return CGSize(width: notchWidth, height: notchHeight)
     }
+
+    // A prayer is near while a session or a break runs: the two sides of the camera are taken (the
+    // activity, its clock), so the prayer's countdown gets a line of its own below the notch.
+    var prayerBelow: Bool { study.prayer != nil && (study.running || study.resting) }
 
     // The study row's two sides of the camera. The right (clock) keeps a fixed width; the left grows
     // to fit the subject name, so "RAG LANGCHAIN KN" shows in full instead of "RAG LANG…".
@@ -94,11 +99,11 @@ final class NotchModel: ObservableObject {
         return (s.right - s.left) / 2
     }
 
-    // Left side = padding 12 + pill padding 16 + icon 12 + gap 5 + text + 8 breathing room before the camera
+    // Left side = padding 12 + pill padding 16 + icon 12 + gap 6 + text + 8 breathing room before the camera
     private var statusLeftNeeded: CGFloat {
         let text: String? = study.subjectLabel ?? (study.resting ? "Break" : (study.breakOver ? "Break over" : study.justFinished)) ?? study.prayer?.name
         guard let text else { return 0 }
-        return 12 + 16 + 12 + 5 + ceil((text as NSString).size(withAttributes: [.font: statusFont]).width) + 8
+        return 12 + 16 + 12 + 6 + ceil((text as NSString).size(withAttributes: [.font: statusFont]).width) + 8
     }
 }
 
@@ -346,8 +351,16 @@ struct NotchView: View {
                 }
                 .transition(.opacity)
             } else if study.showsStatus {
-                StudyStatusRow(study: study, sides: model.statusSides, notchWidth: model.notchWidth, notchHeight: model.notchHeight)
-                    .transition(.opacity)
+                VStack(spacing: 0) {
+                    StudyStatusRow(study: study, sides: model.statusSides, notchWidth: model.notchWidth, notchHeight: model.notchHeight)
+                    if model.prayerBelow, let p = study.prayer {
+                        // .top: the gap above it equals the row's own inset. The shape is wider on the left
+                        // for a long name, so shift the line back under the camera (the opposite of xOffset).
+                        PrayerLine(prayer: p).frame(width: size.width, height: prayerLineHeight, alignment: .top)
+                            .offset(x: -model.xOffset)
+                    }
+                }
+                .transition(.opacity)
             }
         }
         .offset(x: model.xOffset)   // wider on the left only: keep the gap over the camera
@@ -356,6 +369,7 @@ struct NotchView: View {
         .animation(.spring(response: 0.38, dampingFraction: 0.8), value: model.labelLines)
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: model.hovering)
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: study.showsStatus)
+        .animation(.spring(response: 0.35, dampingFraction: 0.82), value: model.prayerBelow)
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: model.xOffset)
         .animation(.easeInOut(duration: 0.4), value: glowTint)
         .onChange(of: model.state.kind) { _ in
@@ -424,6 +438,7 @@ struct NotchView: View {
 // The window is a fixed transparent box big enough for the largest look (the study picker)
 let notchPanelWidth: CGFloat = 720   // room for a 24-letter subject on the left
 let studyPickerHeight: CGFloat = 134      // category tabs (30) + tiles + buttons
+let prayerLineHeight: CGFloat = 28        // the prayer countdown below the notch while a session runs
 let notchPanelExtraHeight: CGFloat = 140
 
 // A panel that can take typing (the + box) without activating the app

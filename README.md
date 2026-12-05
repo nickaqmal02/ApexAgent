@@ -20,6 +20,10 @@ KaizeNotch was called StudyNotch up to v0.2.0 (the Windows version already had t
 moves your data from `~/Library/Application Support/StudyNotch/` to `.../KaizeNotch/`, and a shared
 link keeps working.
 
+To update: the timer icon in the menu bar → **Check for Updates…** (or **Update to v…** when a newer
+version is out) copies the Homebrew command to paste in Terminal. KaizeNotch asks GitHub once, at start,
+which version is the newest; nothing about you is sent.
+
 ### Share your report on the web (off until you turn it on)
 
 The timer icon in the menu bar → **Share My Report on the Web…** gives you a private link to open on
@@ -38,7 +42,8 @@ pick your **Place** (a city, or **Somewhere Else…** with a latitude and longit
 used where you live. The menu then lists today's five times.
 
 - Ten minutes before each prayer the notch shows its name in gold and counts down to it, with a sound.
-  At the time it says **Now**. A running pomodoro is left alone: a small golden moon sits beside the clock.
+  At the time it says **Now**. A running pomodoro is left alone: the prayer's countdown sits on a line of
+  its own just below the notch.
 - Hover the notch for **Start Asar**, **Already prayed** and **Hide**. The first two need an activity
   with that prayer among its choices, like **Pray** (Subuh, Zohor, Asar, Maghrib, Isyak).
 - The times are worked out on your Mac from the place and the date. Nothing is sent anywhere. They can

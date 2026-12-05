@@ -21,8 +21,23 @@ if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "--report-json" 
     exit(0)
 }
 
+// Is a newer KaizeNotch out? Asks GitHub where "latest release" points (no account, nothing sent).
+// nil when GitHub could not be asked.
+let releasesPage = URL(string: "https://github.com/nickaqmal02/ApexAgent/releases/latest")!
+let updateCommand = "brew update && brew upgrade kaizenotch && brew services restart kaizenotch"
+
+func releasedVersion() async -> String? {
+    var req = URLRequest(url: releasesPage, timeoutInterval: 8)
+    req.httpMethod = "HEAD"
+    // .../releases/latest redirects to .../releases/tag/v0.3.1
+    guard let (_, resp) = try? await URLSession.shared.data(for: req),
+          let tag = resp.url?.lastPathComponent, tag.hasPrefix("v") else { return nil }
+    return String(tag.dropFirst())
+}
+
 @MainActor
 final class MenuBar: NSObject, NSMenuDelegate {
+    private var newer: String?          // a newer version's number, once GitHub has told of one
     private var item: NSStatusItem?
     private let dataFolder: URL
     let share: ShareManager?
@@ -40,12 +55,15 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.autoenablesItems = false
         item.menu = menu
         self.item = item
+        // one quiet check at start; the menu then offers the update
+        Task { if let v = await releasedVersion(), AppVersion.isNewer(v) { self.newer = v } }
     }
 
     // Rebuilt every time it opens, so the share state is always current
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         note(menu, "KaizeNotch v\(AppVersion.current): hover the notch to start")
+        if let newer { add(menu, "Update to v\(newer)…", #selector(showUpdate)) }
         menu.addItem(.separator())
         add(menu, "Open My Report", #selector(openReport), key: "r")
         if let share {
@@ -72,6 +90,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         addPrayerMenu(menu)
         add(menu, "Show Data Folder", #selector(showData))
+        add(menu, "Check for Updates…", #selector(checkForUpdates))
         menu.addItem(withTitle: "Quit KaizeNotch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
@@ -106,6 +125,47 @@ final class MenuBar: NSObject, NSMenuDelegate {
         NSWorkspace.shared.open(u)
     }
     @objc private func showData() { NSWorkspace.shared.activateFileViewerSelecting([dataFolder]) }
+
+    // MARK: Updates
+
+    @objc private func checkForUpdates() {
+        Task {
+            guard let v = await releasedVersion() else {
+                tell("Could not check for updates", "Check your internet and try again.")
+                return
+            }
+            if AppVersion.isNewer(v) { newer = v; showUpdate() }
+            else { tell("You have the latest version", "KaizeNotch v\(AppVersion.current) is the newest one.") }
+        }
+    }
+
+    // Homebrew installed it, so Homebrew updates it: the command is copied, ready to paste in Terminal
+    @objc private func showUpdate() {
+        guard let newer else { return }
+        let alert = NSAlert()
+        alert.messageText = "KaizeNotch v\(newer) is out"
+        alert.informativeText = "You have v\(AppVersion.current). To update, paste this in Terminal:\n\n\(updateCommand)"
+        alert.addButton(withTitle: "Copy the Command")
+        alert.addButton(withTitle: "See What Is New")
+        alert.addButton(withTitle: "Later")
+        NSApp.activate(ignoringOtherApps: true)
+        switch alert.runModal() {
+        case .alertFirstButtonReturn:
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(updateCommand, forType: .string)
+        case .alertSecondButtonReturn:
+            NSWorkspace.shared.open(releasesPage)
+        default: break
+        }
+    }
+
+    private func tell(_ title: String, _ text: String) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
 
     // MARK: Prayer times (worked out on this Mac from the place chosen here; kept in prayer.json)
 
