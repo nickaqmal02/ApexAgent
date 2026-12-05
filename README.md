@@ -2,18 +2,23 @@
 
 > A macOS native voice agent built in Swift. Local LLM inference. Online/offline fallback. 100% terminal-built. One week, hardcore mode.
 
-## Install StudyNotch
+## Install KaizeNotch
 
 The study notch on its own: a pomodoro timer and habit tracker in your MacBook notch. macOS 13 or later.
 
 ```
-brew install nickaqmal02/tap/studynotch
-brew services start studynotch     # start it now and at every login
+brew install nickaqmal02/tap/kaizenotch
+brew services start kaizenotch     # start it now and at every login
 ```
 
 Homebrew builds it on your Mac (it needs Apple's Command Line Tools: `xcode-select --install`).
-Your data stays on your Mac in `~/Library/Application Support/StudyNotch/`.
-Stop it with `brew services stop studynotch`; remove it with `brew uninstall studynotch`.
+Your data stays on your Mac in `~/Library/Application Support/KaizeNotch/`.
+Stop it with `brew services stop kaizenotch`; remove it with `brew uninstall kaizenotch`.
+
+KaizeNotch was called StudyNotch up to v0.2.0 (the Windows version already had the new name). To switch:
+`brew services stop studynotch && brew uninstall studynotch`, then install as above. The first start
+moves your data from `~/Library/Application Support/StudyNotch/` to `.../KaizeNotch/`, and a shared
+link keeps working.
 
 ### Share your report on the web (off until you turn it on)
 
@@ -34,7 +39,7 @@ One Swift package, three parts:
 |---|---|---|
 | `NotchCore` | The notch window, the study timer, habits and categories, and their data files. Shared library. | (used by the two apps) |
 | `ApexAgent` | The voice agent: mic, LLM, TTS, Mac actions. Shows its state in the notch. Study data in `data/`. | `swift run ApexAgent` |
-| `StudyNotch` | The study notch on its own, for other Mac users. No mic, no API keys, no shell. Menu-bar icon to find the data or quit. Data in `~/Library/Application Support/StudyNotch/`. | `swift run StudyNotch` |
+| `KaizeNotch` | The study notch on its own, for other Mac users. No mic, no API keys, no shell. Menu-bar icon to find the data or quit. Data in `~/Library/Application Support/KaizeNotch/`. | `swift run KaizeNotch` |
 
 Categories: Academic, Health, Soul and Personal are built in. Add your own with the **+** after the tabs in the notch
 (saved in `categories.json`); right-click a custom tab to remove it once it has no activities. The web report picks them up.
@@ -42,7 +47,7 @@ Categories: Academic, Health, Soul and Personal are built in. Add your own with 
 Tests: `./scripts/test.sh` (this Mac has only the Command Line Tools). CI runs `swift build` and `swift test` on GitHub's macOS runner
 (`.github/workflows/ci.yml`). Reviewer agents for Claude Code are in `.claude/agents/` (`swift-reviewer`, `aws-cost-guard`).
 
-Not done yet for StudyNotch: the habit report is still built by `scripts/study_report.py` (ApexAgent only), and launch at login
+Not done yet for KaizeNotch: the habit report is still built by `scripts/study_report.py` (ApexAgent only), and launch at login
 needs a real `.app` bundle.
 
 ## How to Use

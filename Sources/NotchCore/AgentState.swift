@@ -1,7 +1,7 @@
 import Foundation
 
 // What the agent is doing right now. The pipeline sets it; the notch only reads it.
-// Public because the voice agent (the ApexAgent target) drives it; the StudyNotch app never sets it,
+// Public because the voice agent (the ApexAgent target) drives it; the KaizeNotch app never sets it,
 // so there the notch simply stays idle apart from study sessions.
 public enum AgentState: Equatable, Sendable {
     case idle

@@ -99,6 +99,6 @@ class ShareStack(Stack):
                                           subscription_type="EMAIL", address=alert_email)])
                                   for pct in (25, 100)])
 
-        CfnOutput(self, "ApiUrl", value=url.url, description="Put this in defaultShareAPI (Sources/StudyNotch/main.swift)")
+        CfnOutput(self, "ApiUrl", value=url.url, description="Put this in defaultShareAPI (Sources/KaizeNotch/main.swift)")
         CfnOutput(self, "SiteUrl", value=site_url)
         CfnOutput(self, "BucketName", value=bucket.bucket_name)

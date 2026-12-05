@@ -1,4 +1,4 @@
-# Builds all three parts (NotchCore, ApexAgent, StudyNotch) and runs the tests on every push and PR.
+# Builds all three parts (NotchCore, ApexAgent, KaizeNotch) and runs the tests on every push and PR.
 # GitHub's macOS runners have full Xcode, so plain `swift test` finds the Testing framework there
 # (on this Mac, with only the Command Line Tools, use scripts/test.sh instead).
 name: CI

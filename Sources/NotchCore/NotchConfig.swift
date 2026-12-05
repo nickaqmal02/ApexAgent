@@ -16,15 +16,15 @@ public struct NowStatus: Sendable, Equatable {
     public static let idle = NowStatus(state: "idle")
 }
 
-// What a host app (ApexAgent or StudyNotch) tells the notch when it starts it.
+// What a host app (ApexAgent or KaizeNotch) tells the notch when it starts it.
 public struct NotchConfig: Sendable {
     // Where subjects.json and study_sessions.csv live.
     public var dataFolder: URL
     // Called (on the main thread) when the study data changed enough that a report should be rebuilt.
-    // ApexAgent runs scripts/study_report.py here; StudyNotch has no report builder yet, so it passes nil.
+    // ApexAgent runs scripts/study_report.py here; KaizeNotch has no report builder yet, so it passes nil.
     public var onReportNeeded: (@Sendable () -> Void)?
     // Called (on the main thread) when a session starts, pauses, resumes, stops or a break begins or
-    // ends, and every 30 seconds while one runs. StudyNotch sends it to the shared report page.
+    // ends, and every 30 seconds while one runs. KaizeNotch sends it to the shared report page.
     public var onNowChanged: (@Sendable (NowStatus) -> Void)?
 
     public init(dataFolder: URL, onReportNeeded: (@Sendable () -> Void)? = nil, onNowChanged: (@Sendable (NowStatus) -> Void)? = nil) {
@@ -33,10 +33,26 @@ public struct NotchConfig: Sendable {
         self.onNowChanged = onNowChanged
     }
 
-    // ~/Library/Application Support/StudyNotch: the normal place for an installed Mac app's data.
+    // ~/Library/Application Support/KaizeNotch: the normal place for an installed Mac app's data.
     public static var applicationSupportFolder: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        applicationSupportBase.appendingPathComponent("KaizeNotch", isDirectory: true)
+    }
+
+    static var applicationSupportBase: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        return base.appendingPathComponent("StudyNotch", isDirectory: true)
+    }
+
+    // The app was called StudyNotch until 0.2.0 and kept its data in .../StudyNotch. The first start
+    // under the new name moves that folder to .../KaizeNotch. If a KaizeNotch folder is already
+    // there, nothing is touched (never merge or overwrite someone's data). True if it moved.
+    @discardableResult
+    public static func adoptOldDataFolder(in base: URL? = nil) -> Bool {
+        let base = base ?? applicationSupportBase
+        let old = base.appendingPathComponent("StudyNotch", isDirectory: true)
+        let new = base.appendingPathComponent("KaizeNotch", isDirectory: true)
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: old.path), !fm.fileExists(atPath: new.path) else { return false }
+        return (try? fm.moveItem(at: old, to: new)) != nil
     }
 }

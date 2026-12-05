@@ -1,6 +1,6 @@
 import Foundation
 
-// The habit report's data, built in Swift so StudyNotch needs no Python.
+// The habit report's data, built in Swift so KaizeNotch needs no Python.
 // A line-by-line port of summarise() in scripts/study_report.py: same keys, same rules, same rounding,
 // so the one HTML template (Resources/report_template.html) draws either. ReportBuilderTests checks
 // the two agree on the same data.
