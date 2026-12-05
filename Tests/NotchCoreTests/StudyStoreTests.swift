@@ -117,3 +117,15 @@ private func tempStore() -> StudyStore {
     #expect(try String(contentsOf: new.appendingPathComponent("subjects.json"), encoding: .utf8) == "new")
     #expect(fm.fileExists(atPath: old.appendingPathComponent("subjects.json").path))
 }
+
+// MARK: - Updates
+
+@Test func onlyAHigherVersionCountsAsAnUpdate() {
+    #expect(AppVersion.isNewer("0.3.2", than: "0.3.1"))
+    #expect(AppVersion.isNewer("v0.4.0", than: "0.3.9"))
+    #expect(AppVersion.isNewer("0.3.10", than: "0.3.9"))
+    #expect(!AppVersion.isNewer("0.3.1", than: "0.3.1"))
+    #expect(!AppVersion.isNewer("0.3.0", than: "0.3.1"))
+    #expect(!AppVersion.isNewer("latest", than: "0.3.1"))
+    #expect(!AppVersion.isNewer("", than: "0.3.1"))
+}

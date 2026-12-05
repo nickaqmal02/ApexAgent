@@ -878,6 +878,8 @@ enum TimerUrgency { case calm, soon, final }
 
 // Soft capsule behind the subject name and the clock: tinted glass, never loud.
 // strength > 1 brightens it (the final minute breathes with this).
+let softPillHeight: CGFloat = 22
+
 struct SoftPill: ViewModifier {
     let tint: Color
     var strength: Double = 1
@@ -885,7 +887,7 @@ struct SoftPill: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, 8)
-            .padding(.vertical, 3)
+            .frame(height: softPillHeight)   // one height for every oval, whatever face is inside (the clock's is taller)
             .background(Capsule().fill(tint.opacity(0.15 * strength)))
             .overlay(Capsule().strokeBorder(tint.opacity(0.28 * strength), lineWidth: 0.75))
     }
@@ -1076,7 +1078,7 @@ struct StudyStatusRow: View {
         HStack(spacing: 0) {
             Group {
                 if let name = study.subject, let label = study.subjectLabel {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         // The activity's category icon (book, walker, moon, drop); orange while paused
                         Image(systemName: study.categoryOf(name).icon)
                             .font(.system(size: 10, weight: .semibold))
@@ -1086,26 +1088,26 @@ struct StudyStatusRow: View {
                     }
                     .modifier(SoftPill(tint: study.paused ? studyOrange : subjectAccent(name)))   // the subject's own tile colour
                 } else if study.resting {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         Image(systemName: "cup.and.saucer.fill").foregroundColor(study.paused ? studyOrange : studyBlue).font(.system(size: 11))
                         Text("Break").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(.white).lineLimit(1)
                     }
                     .modifier(SoftPill(tint: study.paused ? studyOrange : studyBlue))
                 } else if study.breakOver {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         Image(systemName: "bell.fill").foregroundColor(studyBlue).font(.system(size: 11))
                         Text("Break over").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(.white).lineLimit(1)
                     }
                     .modifier(SoftPill(tint: studyBlue))
                 } else if let done = study.justFinished {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         Image(systemName: "checkmark.circle.fill").foregroundColor(studyGreen).font(.system(size: 12))
                         Text(done).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(.white).lineLimit(1)
                     }
                     .modifier(SoftPill(tint: studyGreen))
                 } else if let p = study.prayer {
                     // A prayer is near: its name in gold, the time left on the other side of the camera
-                    HStack(spacing: 5) {
+                    HStack(spacing: 6) {
                         Image(systemName: "moon.fill").foregroundColor(prayerGold).font(.system(size: 10, weight: .semibold)).frame(width: 12)
                         Text(p.name).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(.white).lineLimit(1)
                     }
@@ -1116,14 +1118,7 @@ struct StudyStatusRow: View {
             Color.clear.frame(width: notchWidth)   // the camera
             Group {
                 if study.running || study.resting {
-                    HStack(spacing: 4) {
-                        // something else is running: a small golden moon says a prayer is near
-                        if let p = study.prayer {
-                            Image(systemName: "moon.fill").foregroundColor(prayerGold).font(.system(size: 9, weight: .semibold))
-                                .help("\(p.name) \(p.label)")
-                        }
-                        TimerPill(study: study)
-                    }
+                    TimerPill(study: study)
                 } else if study.breakOver {
                     Text("Pick one").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(studyBlue)
                         .modifier(SoftPill(tint: studyBlue))
@@ -1144,11 +1139,42 @@ struct StudyStatusRow: View {
     }
 }
 
+// A prayer is near: a moon, its name and the time left (or "Now"), in gold. Used below the notch while
+// a session runs (the two sides of the camera are taken), and beside Pause / Stop in the open notch.
+struct PrayerLine: View {
+    let prayer: PrayerReminder
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "moon.fill").foregroundColor(prayerGold).font(.system(size: 10, weight: .semibold))
+            Text(prayer.name).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(.white)
+            Text(prayer.soon ? prayer.clock : "Now")
+                .font(.system(size: 12, weight: .semibold, design: prayer.soon ? .monospaced : .rounded))
+                .foregroundColor(Color(red: 0.96, green: 0.84, blue: 0.54))
+        }
+        .lineLimit(1)
+        .fixedSize()
+        .modifier(SoftPill(tint: prayerGold))
+    }
+}
+
 // Below the camera when you hover: subject tiles and +, or the box to type a new subject
 struct StudyPicker: View {
     @ObservedObject var study: StudyModel
     @FocusState private var nameFocused: Bool
     @State private var categoryProblem: String? = nil   // why a new category name was refused
+
+    // While a session or a break runs and a prayer is near: its countdown, and a way to hide it
+    @ViewBuilder private var prayerBesideButtons: some View {
+        if let p = study.prayer {
+            PrayerLine(prayer: p)
+            Button { study.hidePrayer() } label: {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundColor(.white.opacity(0.6))
+            }
+            .buttonStyle(.plain)
+            .help("Hide the \(p.name) reminder")
+        }
+    }
 
     var body: some View {
         if study.editing != nil {
@@ -1340,11 +1366,13 @@ struct StudyPicker: View {
                     HStack(spacing: 8) {
                         pill(study.paused ? "Resume" : "Pause", studyOrange) { study.togglePause() }
                         pill("Stop", .white.opacity(0.25)) { study.stop(completed: false) }
+                        prayerBesideButtons
                     }
                 } else if study.resting {
                     HStack(spacing: 8) {
                         pill(study.paused ? "Resume break" : "Pause break", studyOrange) { study.togglePause() }
                         pill("Skip break", studyBlue) { study.endBreak(finished: false) }
+                        prayerBesideButtons
                     }
                 } else if let p = study.prayer {
                     // A prayer is near and nothing is running: start its timer, tick it, or hide the reminder
@@ -1363,6 +1391,7 @@ struct StudyPicker: View {
                 }
             }
             .padding(.top, 4)
+            .padding(.bottom, 6)   // the buttons keep clear of the rounded bottom edge (was 4 pt from it)
         }
     }
 

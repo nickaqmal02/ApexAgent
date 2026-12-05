@@ -2,7 +2,22 @@ import Foundation
 
 // The version of this release, in one place: the menu bar shows it and the share service is told it.
 public enum AppVersion {
-    public static let current = "0.3.0"
+    public static let current = "0.3.1"
+
+    // "0.3.10" is newer than "0.3.9": compared number by number, not as text. A leading v is allowed.
+    // Anything that is not numbers and dots is never newer.
+    public static func isNewer(_ candidate: String, than current: String = AppVersion.current) -> Bool {
+        func parts(_ v: String) -> [Int]? {
+            let list = v.trimmingCharacters(in: .whitespaces).drop { $0 == "v" }.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
+            return list.contains(nil) || list.isEmpty ? nil : list.compactMap { $0 }
+        }
+        guard let a = parts(candidate), let b = parts(current) else { return false }
+        for i in 0..<max(a.count, b.count) {
+            let (x, y) = (i < a.count ? a[i] : 0, i < b.count ? b[i] : 0)
+            if x != y { return x > y }
+        }
+        return false
+    }
 }
 
 // What is running in the notch this moment, for a shared report page to show live.
