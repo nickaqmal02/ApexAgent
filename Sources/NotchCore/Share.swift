@@ -154,7 +154,7 @@ public final class ShareManager: ObservableObject {
         busy = true; state = .working; lastError = nil
         defer { busy = false }
         do {
-            let body = try JSONSerialization.data(withJSONObject: ["app": "kaizenotch", "version": "0.2.0"])
+            let body = try JSONSerialization.data(withJSONObject: ["app": "kaizenotch", "version": AppVersion.current])
             let json = try await call("POST", "register", body: body, secret: nil, shareId: nil)
             guard let id = json["shareId"] as? String, let secret = json["secret"] as? String, let url = json["url"] as? String else {
                 throw ShareError.badReply

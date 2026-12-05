@@ -1,5 +1,10 @@
 import Foundation
 
+// The version of this release, in one place: the menu bar shows it and the share service is told it.
+public enum AppVersion {
+    public static let current = "0.3.0"
+}
+
 // What is running in the notch this moment, for a shared report page to show live.
 // state: "running", "paused", "break" or "idle" (nothing running; the other fields are then unused).
 public struct NowStatus: Sendable, Equatable {

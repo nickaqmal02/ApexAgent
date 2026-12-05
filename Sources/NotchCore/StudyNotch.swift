@@ -371,6 +371,8 @@ final class StudyModel: ObservableObject {
     @Published var remaining: TimeInterval = 0
     @Published var paused: Bool = false
     @Published var justFinished: String? = nil
+    // A prayer that is ten minutes away or less (or whose time has just come); nil otherwise
+    @Published var prayer: PrayerReminder? = nil
 
     // APEX_STUDY_MINUTES (testing) overrides every subject's length
     let testMinutes: Double? = Double(ProcessInfo.processInfo.environment["APEX_STUDY_MINUTES"] ?? "")
@@ -387,6 +389,16 @@ final class StudyModel: ObservableObject {
     private var endDate: Date? = nil
     private var startedAt: Date? = nil
     private var tick: Timer? = nil
+    // Prayer times: the owner's place and method, today's and tomorrow's times, and the reminder closed by hand
+    private var prayerSettings: PrayerSettings = PrayerSettings()
+    private var prayerSchedule: [PrayerMoment] = []
+    private var prayerScheduleDay: Date = .distantPast
+    private var prayerDismissed: String = ""
+    private var lastPrayerKey: String = ""
+    private var prayerTimer: Timer? = nil
+    // KAIZENOTCH_PRAYER_TEST=9 (testing): the next prayer is moved to 9 minutes after the app started
+    private let prayerTestAt: Date? = Double(ProcessInfo.processInfo.environment["KAIZENOTCH_PRAYER_TEST"] ?? "")
+        .map { Date().addingTimeInterval($0 * 60) }
 
     init(store: StudyStore, onReportNeeded: (@Sendable () -> Void)? = nil, onNowChanged: (@Sendable (NowStatus) -> Void)? = nil) {
         self.store = store
@@ -400,11 +412,16 @@ final class StudyModel: ObservableObject {
         todayMinutes = store.todayMinutes()
         todayDone = store.todayDoneDetails()
         store.saveSubjects(subjects)
+        prayerSettings = PrayerSettings.load(folder: store.folder)
+        updatePrayer()
+        prayerTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+            MainActor.assumeIsolated { self.updatePrayer() }
+        }
     }
 
     var running: Bool { subject != nil }
     var resting: Bool { breakFor != nil }
-    var showsStatus: Bool { running || resting || justFinished != nil || breakOver }
+    var showsStatus: Bool { running || resting || justFinished != nil || breakOver || prayer != nil }
     // Typing in the + or edit box: keep the notch open even if the mouse wanders off
     var typing: Bool { adding || addingCategory || editing != nil }
 
@@ -473,6 +490,82 @@ final class StudyModel: ObservableObject {
             }
         }
         reportSoon()
+    }
+
+    // MARK: Prayer times
+
+    // The activity whose choices hold this prayer (Pray → Asar), so it can be started or ticked
+    func prayerActivity(_ name: String) -> (item: Subject, option: String)? {
+        for item in subjects {
+            if let option = item.options.first(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { return (item, option) }
+        }
+        return nil
+    }
+
+    // Once a second: is a prayer ten minutes away or less, or has its time just come? It stays until
+    // that prayer is ticked, its timer is started, it is hidden by hand, or a quarter of an hour passes.
+    func updatePrayer(now: Date = Date()) {
+        guard prayerSettings.enabled else {
+            if prayer != nil { prayer = nil }
+            lastPrayerKey = ""
+            return
+        }
+        let today = Calendar.current.startOfDay(for: now)
+        if today != prayerScheduleDay {
+            var list = PrayerTimes.schedule(prayerSettings, now: now)
+            if let test = prayerTestAt, let i = list.firstIndex(where: { $0.at > now }) {
+                list[i] = PrayerMoment(name: list[i].name, at: test, label: list[i].label, day: list[i].day)
+            }
+            prayerSchedule = list
+            prayerScheduleDay = today
+            todayDone = store.todayDoneDetails()   // a new day: yesterday's ticks no longer count
+        }
+        var found: PrayerReminder? = nil
+        for m in prayerSchedule {
+            let left = m.at.timeIntervalSince(now)
+            if left > PrayerTimes.remindMinutes * 60 || left < -PrayerTimes.nowMinutes * 60 { continue }
+            let key = "\(m.name)|\(Int(m.at.timeIntervalSince1970))"
+            if key == prayerDismissed { continue }
+            if let hit = prayerActivity(m.name) {
+                if m.day == 0 && doneToday(hit.item.name, hit.option) { continue }
+                if subject == hit.item.name && detail == hit.option { continue }   // its own timer is running
+            }
+            found = PrayerReminder(name: m.name, label: m.label, left: left, key: key)
+            break
+        }
+        // a sound once ten minutes before, and once at the time
+        let phase = found.map { $0.key + ($0.soon ? ":soon" : ":now") } ?? ""
+        if phase != lastPrayerKey {
+            lastPrayerKey = phase
+            if let f = found { NSSound(named: f.soon ? "Glass" : "Hero")?.play() }
+        }
+        if prayer != found { prayer = found }
+    }
+
+    // The owner changed the place, the method or the switch (menu bar): read prayer.json again
+    func reloadPrayer() {
+        prayerSettings = PrayerSettings.load(folder: store.folder)
+        prayerScheduleDay = .distantPast
+        prayerDismissed = ""
+        updatePrayer()
+    }
+
+    func hidePrayer() {
+        if let p = prayer { prayerDismissed = p.key }
+        updatePrayer()
+    }
+
+    // Start the prayer's own timer (Pray · Asar), or tick it as already prayed
+    func startPrayer() {
+        guard let p = prayer, let hit = prayerActivity(p.name) else { return }
+        start(hit.item, detail: hit.option)
+        updatePrayer()
+    }
+
+    func tickPrayer() {
+        guard let p = prayer, let hit = prayerActivity(p.name) else { return }
+        checkIn(hit.item, detail: hit.option)
+        updatePrayer()
     }
 
     // Tapping a tile: activities with options ask first (Pray → which prayer), the rest start now
@@ -766,6 +859,20 @@ let studyGreen = Color(red: 0.25, green: 0.73, blue: 0.31)
 let studyOrange = Color(red: 0.94, green: 0.53, blue: 0.24)
 let studyBlue = Color(red: 0.35, green: 0.65, blue: 1.0)   // breaks
 let studyRed = Color(red: 1.0, green: 0.33, blue: 0.30)    // the last minute of a pomodoro
+let prayerGold = Color(red: 0.88, green: 0.65, blue: 0.15)  // a prayer is near
+
+// A prayer that is near: its name, its time ("16:30") and the seconds left (negative once it has come)
+struct PrayerReminder: Equatable {
+    let name: String
+    let label: String
+    var left: TimeInterval
+    let key: String
+    var soon: Bool { left > 0 }
+    var clock: String {
+        let s = Int(max(0, left).rounded(.up))
+        return String(format: "%02d:%02d", s / 60, s % 60)
+    }
+}
 
 enum TimerUrgency { case calm, soon, final }
 
@@ -996,19 +1103,38 @@ struct StudyStatusRow: View {
                         Text(done).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(.white).lineLimit(1)
                     }
                     .modifier(SoftPill(tint: studyGreen))
+                } else if let p = study.prayer {
+                    // A prayer is near: its name in gold, the time left on the other side of the camera
+                    HStack(spacing: 5) {
+                        Image(systemName: "moon.fill").foregroundColor(prayerGold).font(.system(size: 10, weight: .semibold)).frame(width: 12)
+                        Text(p.name).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(.white).lineLimit(1)
+                    }
+                    .modifier(SoftPill(tint: prayerGold))
                 }
             }
             .frame(width: sides.left - 12, alignment: .leading)
             Color.clear.frame(width: notchWidth)   // the camera
             Group {
                 if study.running || study.resting {
-                    TimerPill(study: study)
+                    HStack(spacing: 4) {
+                        // something else is running: a small golden moon says a prayer is near
+                        if let p = study.prayer {
+                            Image(systemName: "moon.fill").foregroundColor(prayerGold).font(.system(size: 9, weight: .semibold))
+                                .help("\(p.name) \(p.label)")
+                        }
+                        TimerPill(study: study)
+                    }
                 } else if study.breakOver {
                     Text("Pick one").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(studyBlue)
                         .modifier(SoftPill(tint: studyBlue))
                 } else if study.justFinished != nil {
                     Text("Done").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(studyGreen)
                         .modifier(SoftPill(tint: studyGreen))
+                } else if let p = study.prayer {
+                    Text(p.soon ? p.clock : "Now")
+                        .font(.system(size: p.soon ? 13 : 12, weight: .semibold, design: p.soon ? .monospaced : .rounded))
+                        .foregroundColor(Color(red: 0.96, green: 0.84, blue: 0.54))
+                        .modifier(SoftPill(tint: prayerGold))
                 }
             }
             .frame(width: sides.right - 12, alignment: .trailing)
@@ -1219,6 +1345,15 @@ struct StudyPicker: View {
                     HStack(spacing: 8) {
                         pill(study.paused ? "Resume break" : "Pause break", studyOrange) { study.togglePause() }
                         pill("Skip break", studyBlue) { study.endBreak(finished: false) }
+                    }
+                } else if let p = study.prayer {
+                    // A prayer is near and nothing is running: start its timer, tick it, or hide the reminder
+                    HStack(spacing: 8) {
+                        if study.prayerActivity(p.name) != nil {
+                            pill("Start \(p.name)", prayerGold) { study.startPrayer() }
+                            pill("Already prayed", studyGreen) { study.tickPrayer() }
+                        }
+                        pill("Hide", .white.opacity(0.25)) { study.hidePrayer() }
                     }
                 } else {
                     Text(study.visibleSubjects.isEmpty ? "Tap + to add your first \(study.category.label.lowercased()) activity"
