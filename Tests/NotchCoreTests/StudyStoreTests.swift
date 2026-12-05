@@ -88,3 +88,32 @@ private func tempStore() -> StudyStore {
     #expect(gone.icon == "circle.fill")
     #expect(StudyCategory.builtIn.count == 4)
 }
+
+// MARK: - The rename from StudyNotch to KaizeNotch
+
+@Test func theOldStudyNotchFolderIsAdoptedOnce() throws {
+    let fm = FileManager.default
+    let base = fm.temporaryDirectory.appendingPathComponent("notchcore-tests-\(UUID().uuidString)")
+    let old = base.appendingPathComponent("StudyNotch"), new = base.appendingPathComponent("KaizeNotch")
+    try fm.createDirectory(at: old, withIntermediateDirectories: true)
+    try Data("id,subject\n".utf8).write(to: old.appendingPathComponent("study_sessions.csv"))
+
+    #expect(NotchConfig.adoptOldDataFolder(in: base))
+    #expect(!fm.fileExists(atPath: old.path))
+    #expect(fm.fileExists(atPath: new.appendingPathComponent("study_sessions.csv").path))
+    #expect(!NotchConfig.adoptOldDataFolder(in: base))          // nothing left to move
+}
+
+@Test func anExistingKaizeNotchFolderIsNeverOverwritten() throws {
+    let fm = FileManager.default
+    let base = fm.temporaryDirectory.appendingPathComponent("notchcore-tests-\(UUID().uuidString)")
+    let old = base.appendingPathComponent("StudyNotch"), new = base.appendingPathComponent("KaizeNotch")
+    try fm.createDirectory(at: old, withIntermediateDirectories: true)
+    try fm.createDirectory(at: new, withIntermediateDirectories: true)
+    try Data("old".utf8).write(to: old.appendingPathComponent("subjects.json"))
+    try Data("new".utf8).write(to: new.appendingPathComponent("subjects.json"))
+
+    #expect(!NotchConfig.adoptOldDataFolder(in: base))
+    #expect(try String(contentsOf: new.appendingPathComponent("subjects.json"), encoding: .utf8) == "new")
+    #expect(fm.fileExists(atPath: old.appendingPathComponent("subjects.json").path))
+}

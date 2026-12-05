@@ -14,13 +14,15 @@ import Security
 // MARK: - Keychain (one generic-password item per Mac user)
 
 enum ShareKeychain {
+    // The app's old name, kept on purpose: under a new service name every existing share link would
+    // lose its secret and stop updating.
     static let service = "StudyNotch.share"
 
     static func save(_ secret: String, account: String) -> Bool {
         delete()
         let add: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
                                   kSecAttrAccount as String: account, kSecValueData as String: Data(secret.utf8),
-                                  kSecAttrLabel as String: "StudyNotch report sharing"]
+                                  kSecAttrLabel as String: "KaizeNotch report sharing"]
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
 
@@ -152,7 +154,7 @@ public final class ShareManager: ObservableObject {
         busy = true; state = .working; lastError = nil
         defer { busy = false }
         do {
-            let body = try JSONSerialization.data(withJSONObject: ["app": "studynotch", "version": "0.2.0"])
+            let body = try JSONSerialization.data(withJSONObject: ["app": "kaizenotch", "version": "0.2.0"])
             let json = try await call("POST", "register", body: body, secret: nil, shareId: nil)
             guard let id = json["shareId"] as? String, let secret = json["secret"] as? String, let url = json["url"] as? String else {
                 throw ShareError.badReply

@@ -1,18 +1,19 @@
 import AppKit
 import NotchCore
 
-// StudyNotch: the study notch on its own, for other Mac users.
+// KaizeNotch: the study notch on its own, for other Mac users.
 // No microphone, no LLM, no API keys, no shell: the notch, the timer, data files in
-// ~/Library/Application Support/StudyNotch/, a local habit report, and optional sharing of that
+// ~/Library/Application Support/KaizeNotch/, a local habit report, and optional sharing of that
 // report on the web (off until the user turns it on). The menu-bar icon holds all of that.
 
 // Where "Share my report" talks to. Set once the AWS stack is deployed (cloud/README.md);
-// STUDYNOTCH_API overrides it for testing. Empty = the Share items are hidden.
+// KAIZENOTCH_API overrides it for testing (STUDYNOTCH_API, the old name, still works). Empty = the
+// Share items are hidden.
 let defaultShareAPI = "https://hsjsnyta2wxq6c5xrbgefn5jde0yqonm.lambda-url.ap-southeast-1.on.aws/"
-let shareAPI: URL? = URL(string: ProcessInfo.processInfo.environment["STUDYNOTCH_API"] ?? defaultShareAPI)
+let shareAPI: URL? = URL(string: ProcessInfo.processInfo.environment["KAIZENOTCH_API"] ?? ProcessInfo.processInfo.environment["STUDYNOTCH_API"] ?? defaultShareAPI)
     .flatMap { $0.scheme == "https" || $0.host == "127.0.0.1" ? $0 : nil }
 
-// Debug / scripting: `studynotch --report-json [folder] [--shared]` prints the report data and exits (no UI)
+// Debug / scripting: `kaizenotch --report-json [folder] [--shared]` prints the report data and exits (no UI)
 if CommandLine.arguments.count > 1, CommandLine.arguments[1] == "--report-json" {
     let args = CommandLine.arguments.dropFirst(2).filter { $0 != "--shared" }
     let folder = args.first.map { URL(fileURLWithPath: $0) } ?? NotchConfig.applicationSupportFolder
@@ -33,7 +34,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
 
     func install() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.image = NSImage(systemSymbolName: "timer", accessibilityDescription: "StudyNotch")
+        item.button?.image = NSImage(systemSymbolName: "timer", accessibilityDescription: "KaizeNotch")
         let menu = NSMenu()
         menu.delegate = self
         menu.autoenablesItems = false
@@ -44,7 +45,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     // Rebuilt every time it opens, so the share state is always current
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        note(menu, "StudyNotch: hover the notch to start")
+        note(menu, "KaizeNotch: hover the notch to start")
         menu.addItem(.separator())
         add(menu, "Open My Report", #selector(openReport), key: "r")
         if let share {
@@ -70,7 +71,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         }
         menu.addItem(.separator())
         add(menu, "Show Data Folder", #selector(showData))
-        menu.addItem(withTitle: "Quit StudyNotch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit KaizeNotch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
     private func add(_ menu: NSMenu, _ title: String, _ action: Selector, key: String = "") {
@@ -112,6 +113,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
 }
 
+// The app was called StudyNotch before: bring that data folder along under the new name (once)
+NotchConfig.adoptOldDataFolder()
 let folder = NotchConfig.applicationSupportFolder
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)   // no Dock icon; the notch and the menu-bar icon are the whole UI
@@ -125,6 +128,6 @@ MainActor.assumeIsolated {
     })
     menuBar.share?.now(.idle)   // nothing is running yet: clear a status left behind if the app was closed mid-session
     NotchController.shared.start(config: config)
-    objc_setAssociatedObject(app, "studynotch.menubar", menuBar, .OBJC_ASSOCIATION_RETAIN)   // keep it alive
+    objc_setAssociatedObject(app, "kaizenotch.menubar", menuBar, .OBJC_ASSOCIATION_RETAIN)   // keep it alive
 }
 app.run()

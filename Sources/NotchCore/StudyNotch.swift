@@ -5,7 +5,7 @@ import SwiftUI
 // and every finished or stopped session is saved as one CSV row.
 // Data (personal) lives in the folder the host app passes in NotchConfig.dataFolder:
 //   ApexAgent:  data/ in the folder it is started from (git-ignored)
-//   StudyNotch: ~/Library/Application Support/StudyNotch/
+//   KaizeNotch: ~/Library/Application Support/KaizeNotch/
 //   subjects.json        the subject list
 //   study_sessions.csv   one row per session
 // After a finished pomodoro, the subject's break starts by itself (breaks are not saved to the CSV).

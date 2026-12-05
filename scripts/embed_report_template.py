@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copies scripts/study_report_template.html into Sources/NotchCore/ReportTemplate.swift as a string.
 
-Why: StudyNotch is installed as a single binary (Homebrew), so it cannot rely on a resource bundle
+Why: KaizeNotch is installed as a single binary (Homebrew), so it cannot rely on a resource bundle
 next to it. The HTML file stays the one source of truth; run this after editing it:
     python3 scripts/embed_report_template.py
 NotchCoreTests fails if the two ever differ.

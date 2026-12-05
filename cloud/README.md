@@ -1,4 +1,4 @@
-# StudyNotch sharing: AWS stack
+# KaizeNotch sharing: AWS stack
 
 Everything for "Share my report" (design: `docs/architecture/share-v1-architecture.html`):
 Lambda Function URL (`lambda/handler.py`), DynamoDB `share_keys`, private S3 bucket, CloudFront with
@@ -36,7 +36,7 @@ npx -y aws-cdk@2.1148.0 deploy -c alertEmail=you@example.com
 ```
 
 The first deploy takes about 5-10 minutes (CloudFront). It prints:
-- `ApiUrl`  → put it in `defaultShareAPI` in `Sources/StudyNotch/main.swift`, then release StudyNotch
+- `ApiUrl`  → put it in `defaultShareAPI` in `Sources/KaizeNotch/main.swift`, then release KaizeNotch
 - `SiteUrl` → where shared reports live, e.g. `https://dxxxx.cloudfront.net/r/<shareId>`
 
 ## Smoke test after deploying
@@ -44,14 +44,14 @@ The first deploy takes about 5-10 minutes (CloudFront). It prints:
 ```
 API=<ApiUrl without the trailing slash>
 curl -s -X POST $API/register -d '{}'                     # → shareId, secret, url
-studynotch --report-json --shared > /tmp/r.json           # this Mac's report, without sessions
+kaizenotch --report-json --shared > /tmp/r.json           # this Mac's report, without sessions
 curl -s -X PUT $API/report -H "Authorization: Bearer <secret>" -H "X-Share-Id: <shareId>" \
      -H "Content-Type: application/json" --data-binary @/tmp/r.json
 open "<url>"                                              # the page
 curl -s -X POST $API/stop -H "Authorization: Bearer <secret>" -H "X-Share-Id: <shareId>" -d '{}'
 ```
 
-Or test the app without changing the code: `STUDYNOTCH_API=<ApiUrl> studynotch`, then menu-bar icon →
+Or test the app without changing the code: `KAIZENOTCH_API=<ApiUrl> kaizenotch`, then menu-bar icon →
 Share My Report on the Web.
 
 ## Remove everything
