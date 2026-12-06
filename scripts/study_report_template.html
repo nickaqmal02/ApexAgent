@@ -188,9 +188,15 @@ svg.chart text{fill:var(--ink2);font:12px var(--text);font-variant-numeric:tabul
 :root{--gglow:.5;--glink:.55;--gline:.13;--hubglow:#5aa9ff;--glabel:#ffffffd9}
 @media (prefers-color-scheme:dark){:root{--gglow:.8;--glink:.6;--gline:.2;--hubglow:#ffffff;--glabel:#000000b3}}
 .graphcard{margin-bottom:4px}
-svg.graph{display:block;width:100%;height:auto;overflow:visible;-webkit-tap-highlight-color:transparent;transition:opacity .5s ease-out}
+svg.graph{display:block;width:100%;height:auto;overflow:visible;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;transition:opacity .5s ease-out}
 svg.graph.pre{opacity:0;transition:none}
-.graph .gnode{cursor:pointer;outline:none;transition:opacity .2s}
+/* a node can be dragged: a touch that starts on one is the graph's, anywhere else the page still scrolls */
+.graph .gnode{cursor:grab;touch-action:none;outline:none;transition:opacity .2s}
+.graph.drag .gnode{cursor:grabbing}
+.graph.playing .gnode{cursor:default}
+/* Play: a node that has not come out yet */
+.graph .gnode.off,.graph .gedge.off,.graph text.off{opacity:0;pointer-events:none}
+.graph .gnode.off .gb{transform:scale(.2)}
 .graph .gb{transition:transform .2s cubic-bezier(.34,1.56,.64,1)}
 .graph .halo{opacity:var(--gglow);transition:opacity .2s}
 .graph .core{fill:var(--c)}
@@ -219,7 +225,17 @@ svg.graph.pre{opacity:0;transition:none}
 .graph .gedge.hot .g1{opacity:.95;stroke-width:1.6}
 .graph .gedge.hot .g2{opacity:.3}
 .gcap{font-size:13px;color:var(--ink2);margin-top:8px}
-@media (prefers-reduced-motion:reduce){svg.graph,.graph .gnode,.graph .gb,.graph .halo,.graph .gedge,.graph text{transition:none}.graph .gnode.me .gb{transform:none}}
+.graphcard .chead{margin-bottom:6px}
+.gtools{display:flex;align-items:center;gap:10px;min-width:0}
+.gcount{font-size:15px;color:var(--ink2);white-space:nowrap}
+.gbtn{display:inline-flex;align-items:center;gap:5px;min-height:32px;min-width:32px;padding:0 13px 0 10px;border:0;border-radius:99px;
+  background:var(--fill);color:var(--ink);font:600 13px var(--text);cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;transition:transform .15s ease-out}
+.gbtn svg{width:14px;height:14px;fill:currentColor;flex:none}
+.gbtn:active{transform:scale(.95)}
+.gbtn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media (max-width:380px){.gcount{display:none}}
+@media (prefers-reduced-motion:reduce){svg.graph,.graph .gnode,.graph .gb,.graph .halo,.graph .gedge,.graph text{transition:none}.graph .gnode.me .gb,.graph .gnode.off .gb{transform:none}.gbtn{transition:none}
+  .graph.playing .gnode,.graph.playing .gedge,.graph.playing text{transition:opacity .3s}}
 /* sessions */
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--fill);border-radius:9px;padding:2px;gap:2px;margin-bottom:10px}
 .seg button{font:500 13px var(--text);border:0;background:transparent;color:var(--ink);padding:6px 4px;border-radius:7px;cursor:pointer}
@@ -351,10 +367,10 @@ section{animation:fade .25s ease-out}
 
   <section data-view="subjects" hidden>
     <div class="card graphcard" id="graph-card" style="--t:var(--purple)" hidden>
-      <div class="chead"><span class="cat"><svg viewBox="0 0 20 20"><path d="M10 7.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6zM4 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm12 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM4 14a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm12 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM5.9 5.2l2.6 2.6-.7.7-2.6-2.6zm8.2 0l.7.7-2.6 2.6-.7-.7zM7.8 11.5l.7.7-2.6 2.6-.7-.7zm4.4 0l2.6 2.6-.7.7-2.6-2.6z"/></svg>Activity map</span><span class="when" id="graph-n"></span></div>
+      <div class="chead"><span class="cat"><svg viewBox="0 0 20 20"><path d="M10 7.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6zM4 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm12 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM4 14a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm12 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM5.9 5.2l2.6 2.6-.7.7-2.6-2.6zm8.2 0l.7.7-2.6 2.6-.7-.7zM7.8 11.5l.7.7-2.6 2.6-.7-.7zm4.4 0l2.6 2.6-.7.7-2.6-2.6z"/></svg>Activity map</span><span class="gtools"><span class="gcount" id="graph-n"></span><button type="button" class="gbtn" id="graph-play" aria-label="Play"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4.3v11.4a.8.8 0 0 0 1.2.7l9.3-5.7a.8.8 0 0 0 0-1.4L7.2 3.6A.8.8 0 0 0 6 4.3z"/></svg><span>Play</span></button></span></div>
       <svg class="graph" id="graph" role="group"></svg>
       <div class="legend" id="graph-legend"></div>
-      <div class="gcap">A bigger dot means more time spent. Hover or tap a dot to see how long.</div>
+      <div class="gcap">A bigger dot means more time spent. Hover or tap a dot to see how long, drag one to move it.</div>
     </div>
     <div id="subj-cards"></div>
   </section>
@@ -678,8 +694,9 @@ $("subj-cards").innerHTML = CATS.map(c => {
 // ---------- Activity map: a small force graph on top of Activities ----------
 // The owner in the middle, one node per category that has activities, one node per activity; a node's
 // area follows the time spent. The layout is worked out once, up front, from a seeded generator, so the
-// same data always draws the same picture. Only the short settle and a faint idle drift move afterwards
-// (neither runs under prefers-reduced-motion). The cards below stay the full, readable version.
+// same data always draws the same picture. After that: a short opening settle and a faint idle drift
+// (neither under prefers-reduced-motion), nodes can be dragged, and Play shows the graph forming again.
+// The cards below stay the full, readable version.
 (() => {
   const keys = new Set(CATS.map(c => c.key));
   const acts = D.bySubject.filter(r => keys.has(r.category));
@@ -728,8 +745,45 @@ $("subj-cards").innerHTML = CATS.map(c => {
   const rng = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
     t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
+  // ---- The simulation. One force pass is shared by the up-front layout, by dragging and by Play. ----
+  // Every pair pushes apart, links pull to their length, and a pull to the middle that is weaker along the
+  // long side (so the picture fills a wide card or a tall phone); the box keeps everything inside.
+  const sim = {W: 0, H: 0, top: 10, bot: 20, reach: 0, gx: 0, gy: 0, cx: 0, cy: 0};
+  const AL = .3;   // how hard the forces act while the graph is live (dragging, Play)
+  const inside = n => { n.x = clamp(n.x, n.r + 10, sim.W - n.r - 10); n.y = clamp(n.y, n.r + sim.top, sim.H - n.r - sim.bot); };
+  function pairs(list, pad, push) { const reach = sim.reach;
+    for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+      const a = list[i], b = list[j]; let dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy;
+      if (d2 < .01) { dx = .1 + j * .01; dy = .1; d2 = dx * dx + dy * dy; }
+      const d = Math.sqrt(d2), need = a.r + b.r + pad;
+      let f = push ? Math.min(5, push * (a === hub && b.kind === "act" ? 2 : 1) * reach * reach * a.q * b.q / d2) / d : 0;   // activities lean away from the hub
+      if (d < need) f += (need - d) / d * .5;
+      if (!f) continue;
+      a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f; } }
+  function forces(list, ls, al) {
+    pairs(list, 7, 2 * al);
+    for (const l of ls) { const dx = l.b.x - l.a.x, dy = l.b.y - l.a.y, d = Math.hypot(dx, dy) || 1;
+      const f = (d - l.b.len) / d * al * (l.a === hub ? .2 : .5);
+      l.b.vx -= dx * f * .85; l.b.vy -= dy * f * .85;
+      if (l.a !== hub) { l.a.vx += dx * f * .15; l.a.vy += dy * f * .15; } }
+    for (const n of list) { n.vx -= (n.x - sim.cx) * sim.gx * al; n.vy -= (n.y - sim.cy) * sim.gy * al; }
+  }
+  // A node that is held (being dragged, or dropped somewhere by hand) is never moved by the simulation
+  function move(list) { for (const n of list) { if (n.fix) { n.vx = n.vy = 0; continue; }
+    n.x += n.vx; n.y += n.vy; n.vx *= .6; n.vy *= .6; inside(n); } }
+  // One live step. Each node is also tied to a place of its own (hx, hy: its place in the settled layout,
+  // until something above it is dragged, which takes that place along), and carries the force that balances
+  // it there (bx, by). So with nothing moved, the settled layout is exactly where the live graph comes to
+  // rest. `tie` is how firmly; `share` scales the balance while only some nodes are out (Play).
+  function live(list, ls, tie, share) {
+    forces(list, ls, AL);
+    for (const n of list) { n.vx += n.bx * share + (n.hx - n.x) * tie; n.vy += n.by * share + (n.hy - n.y) * tie; }
+    move(list);
+  }
+
   function layout(W, H, k) {
     const rnd = rng(seed);
+    sim.W = W; sim.H = H; sim.top = 10; sim.bot = 20;
     // Radius by a square root, so the area tracks the minutes; clamped so 0 minutes is still a dot
     const maxA = Math.max(1, ...acts.map(r => r.min)), maxC = Math.max(1, ...cats.map(c => c.total));
     nodes.forEach(n => { if (n.kind === "act") n.r = k * (4 + 12 * Math.sqrt(clamp(n.min / maxA, 0, 1))); });
@@ -747,44 +801,35 @@ $("subj-cards").innerHTML = CATS.map(c => {
       c.kids.forEach((n, j) => { const th = mid + ((j + .5) / c.kids.length - .5) * fan + (rnd() - .5) * .2;
         n.len = c.r + n.r + clamp(gap * .5, 12, 54) * (.85 + .3 * rnd());
         n.x = c.x + Math.cos(th) * n.len; n.y = c.y + Math.sin(th) * n.len; }); });
-    nodes.forEach(n => { n.vx = n.vy = 0; n.q = (n.r + 8) / 14;
+    nodes.forEach(n => { n.vx = n.vy = 0; n.q = (n.r + 8) / 14; n.fix = n === hub;   // the hub stays in the middle while the rest finds its place
       n.lag = 200 * rnd(); n.w1 = 1400 + 900 * rnd(); n.w2 = 1400 + 900 * rnd(); n.ph = 6.283 * rnd(); });
-    // Forces: every pair pushes apart, links pull to their length, a pull to the middle that is weaker along
-    // the long side (so the picture fills a wide card or a tall phone), and the box keeps everything inside
-    const reach = Math.min(gap, 110), S = Math.min(W, H), gx = .03 * (S / W) ** 3, gy = .03 * (S / H) ** 3, TICKS = 300;
-    const inside = n => { n.x = clamp(n.x, n.r + 10, W - n.r - 10); n.y = clamp(n.y, n.r + 10, H - n.r - 20); };
-    const pairs = (pad, push) => { for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
-      const a = nodes[i], b = nodes[j]; let dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy;
-      if (d2 < .01) { dx = .1 + j * .01; dy = .1; d2 = dx * dx + dy * dy; }
-      const d = Math.sqrt(d2), need = a.r + b.r + pad;
-      let f = push ? Math.min(5, push * (a === hub && b.kind === "act" ? 2 : 1) * reach * reach * a.q * b.q / d2) / d : 0;   // activities lean away from the hub
-      if (d < need) f += (need - d) / d * .5;
-      if (!f) continue;
-      a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f; } };
-    for (let it = 0; it < TICKS; it++) {
-      const al = (1 - it / TICKS) ** 1.5;
-      pairs(7, 2 * al);
-      for (const l of links) { const dx = l.b.x - l.a.x, dy = l.b.y - l.a.y, d = Math.hypot(dx, dy) || 1;
-        const f = (d - l.b.len) / d * al * (l.a === hub ? .2 : .5);
-        l.b.vx -= dx * f * .85; l.b.vy -= dy * f * .85;
-        if (l.a !== hub) { l.a.vx += dx * f * .15; l.a.vy += dy * f * .15; } }
-      for (const n of nodes) { if (n === hub) continue;
-        n.vx -= (n.x - cx) * gx * al; n.vy -= (n.y - cy) * gy * al;
-        n.x += n.vx; n.y += n.vy; n.vx *= .6; n.vy *= .6; inside(n); }
-    }
+    const S = Math.min(W, H), TICKS = 300;
+    sim.reach = Math.min(gap, 110); sim.gx = .03 * (S / W) ** 3; sim.gy = .03 * (S / H) ** 3; sim.cx = cx; sim.cy = cy;
+    for (let it = 0; it < TICKS; it++) { forces(nodes, links, (1 - it / TICKS) ** 1.5); move(nodes); }
     for (let it = 0; it < 12; it++) {   // last passes: nothing may overlap
       nodes.forEach(n => { n.vx = n.vy = 0; });
-      pairs(5, 0);
+      pairs(nodes, 5, 0);
       for (const n of nodes) { if (n === hub) continue; n.x += n.vx; n.y += n.vy; inside(n); }
     }
-    // Centre the whole picture in the card (the hub was pinned in the middle while the rest found its place)
+    // Centre the whole picture in the card
     const bx = nodes.map(n => [n.x - n.r, n.x + n.r]).flat(), by = nodes.map(n => [n.y - n.r, n.y + n.r + 14]).flat();
     const sx = (W - Math.min(...bx) - Math.max(...bx)) / 2, sy = (H - Math.min(...by) - Math.max(...by)) / 2;
     nodes.forEach(n => { n.x += sx; n.y += sy; });
-    // Labels: hub and categories always; an activity only where its label fits without covering a node or
-    // another label (the biggest activities get first pick). Tried below, above, right, left of the node;
-    // for an activity, a spot that no link runs through is preferred.
-    const placed = [];
+    sim.cx += sx; sim.cy += sy; sim.top = Math.min(10, 10 + sy); sim.bot = Math.min(20, 20 - sy);   // the box, where the centring left it
+    // This is the settled layout: remember each node's place in it, and the force that balances it there
+    nodes.forEach(n => { n.fix = false; n.hx = n.ax = n.x; n.hy = n.ay = n.y; n.vx = n.vy = 0; });
+    forces(nodes, links, AL);
+    nodes.forEach(n => { n.bx = -n.vx; n.by = -n.vy; n.vx = n.vy = 0; });
+    // A long name ends in an ellipsis; the tooltip has it in full
+    nodes.forEach(n => { n.text = fit(n.name, n.font, Math.min(W - 8, n.kind === "act" ? 92 : 120)); n.tw = wide(n.text, n.font); });
+    labels();
+  }
+
+  // Labels, for wherever the nodes are now: hub and categories always; an activity only where its label
+  // fits without covering a node or another label (the biggest activities get first pick). Tried below,
+  // above, right, left of the node; for an activity, a spot that no link runs through is preferred.
+  function labels() {
+    const W = sim.W, H = sim.H, placed = [];
     const hits = (x0, y0, x1, y1, me) => placed.some(p => x0 < p[2] + 2 && x1 > p[0] - 2 && y0 < p[3] + 1 && y1 > p[1] - 1) ||
       nodes.some(o => { if (o === me) return false;
         const qx = clamp(o.x, x0, x1) - o.x, qy = clamp(o.y, y0, y1) - o.y; return qx * qx + qy * qy < (o.r + (o.kind === "act" ? 2 : 6)) ** 2; });
@@ -792,50 +837,99 @@ $("subj-cards").innerHTML = CATS.map(c => {
       for (let i = 1; i < m; i++) { const x = l.a.x + dx * i / m, y = l.a.y + dy * i / m; if (x > x0 && x < x1 && y > y0 + 2 && y < y1 - 2) return true; }
       return false; });
     for (const n of [hub, ...catNodes, ...nodes.filter(n => n.kind === "act").sort((a, b) => b.min - a.min)]) {
-      const must = n.kind !== "act";
-      n.text = fit(n.name, n.font, Math.min(W - 8, must ? 120 : 92));   // a long name ends in an ellipsis; the tooltip has it in full
-      const w = wide(n.text, n.font), h = n.fs + 3, mx = clamp(n.x, w / 2 + 3, W - w / 2 - 3);
+      const must = n.kind !== "act", w = n.tw, h = n.fs + 3, mx = clamp(n.x, w / 2 + 3, W - w / 2 - 3);
       const spots = [[mx - w / 2, n.y + n.r + 4], [mx - w / 2, n.y - n.r - 4 - h], [n.x + n.r + 5, n.y - h / 2], [n.x - n.r - 5 - w, n.y - h / 2]]
         .filter(([x, y]) => x >= 2 && x + w <= W - 2 && y >= 1 && y + h <= H - 1);
       const free = spots.filter(([x, y]) => !hits(x, y, x + w, y + h, n));
       let s = (!must && free.find(([x, y]) => !crossed(x, y, x + w, y + h))) || free[0];
       if (!s && must) s = spots[0] || [mx - w / 2, clamp(n.y + n.r + 4, 1, H - 1 - h)];
-      n.lab = !!s; if (!s) continue;
+      n.lab = !!s; if (!s) { n.lx = n.ly = 0; continue; }
       placed.push([s[0], s[1], s[0] + w, s[1] + h]);
       n.lx = s[0] + w / 2 - n.x; n.ly = s[1] + n.fs * .92 - n.y; }
   }
+  const write = () => nodes.forEach(n => { n.t.textContent = n.text; n.t.style.display = n.lab ? "" : "none"; });
 
-  let W = 0, played = still.matches, t0 = 0, clock = 0, last = 0, raf = 0, cur = null, byKey = false, tab = hub, seen = true;
+  let W = 0, opened = still.matches, intro = false, t0 = 0, clock = 0, last = 0, prev = 0, acc = 0, raf = 0, seen = true;
+  let cur = null, byKey = false, tab = hub;
+  let drag = null, dropAt = -1e9, heat = 0;   // heat: live steps still to run after a drag
+  let play = null, paused = false;
   const put = (n, x, y) => { n.px = x; n.py = y; n.g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
-    if (n.t) n.t.setAttribute("transform", `translate(${(x + n.lx).toFixed(1)} ${(y + n.ly).toFixed(1)})`); };
-  // t: ms since the settle began (Infinity once settled). c: the drift clock in ms (0 = no drift).
+    // the label goes with its node, and is kept inside the drawing even when the node is against an edge
+    n.t.setAttribute("transform", `translate(${clamp(x + n.lx, n.tw / 2 + 2, sim.W - n.tw / 2 - 2).toFixed(1)} ${clamp(y + n.ly, n.fs, sim.H - 3).toFixed(1)})`); };
+  // t: ms since the opening settle began (Infinity once it is over). c: the drift clock in ms (0 = no drift).
+  // The drift is only ever added to what is drawn, and never to a node that is held.
   function paint(t, c) {
     const amp = 1.5 * Math.min(1, c / 1500);
     for (const n of nodes) { let x = n.x, y = n.y;
-      if (n !== hub) { const u = clamp((t - (n.kind === "cat" ? 0 : 140 + n.lag)) / 760, 0, 1), e = 1 - (1 - u) ** 3;
-        x = n.up.px + (n.x - n.up.x) * e; y = n.up.py + (n.y - n.up.y) * e;
-        if (amp) { x += amp * Math.sin(c / n.w1 + n.ph); y += amp * Math.cos(c / n.w2 + n.ph * 1.7); } }
+      if (n !== hub && t < Infinity) { const u = clamp((t - (n.kind === "cat" ? 0 : 140 + n.lag)) / 760, 0, 1), e = 1 - (1 - u) ** 3;
+        x = n.up.px + (n.x - n.up.x) * e; y = n.up.py + (n.y - n.up.y) * e; }
+      else if (n !== hub && amp && !n.fix) { x += amp * Math.sin(c / n.w1 + n.ph); y += amp * Math.cos(c / n.w2 + n.ph * 1.7); }
       put(n, x, y); }
     for (const l of links) for (const ln of l.lines) {
       ln.setAttribute("x1", l.a.px.toFixed(1)); ln.setAttribute("y1", l.a.py.toFixed(1));
       ln.setAttribute("x2", l.b.px.toFixed(1)); ln.setAttribute("y2", l.b.py.toFixed(1)); }
   }
 
-  // Hover, tap or keyboard focus: the tooltip, and the node with what it links to stays lit
+  // Hover, tap or keyboard focus: the tooltip, and the node with what it links to stays lit.
+  // Not while a node is being dragged, and not during Play.
   function dark() { if (!cur) return; cur = null; svg.classList.remove("dim"); hideTip();
-    nodes.forEach(o => { o.g.classList.remove("hot", "me"); if (o.t) o.t.classList.remove("hot"); });
+    nodes.forEach(o => { o.g.classList.remove("hot", "me"); o.t.classList.remove("hot"); });
     links.forEach(l => l.g.classList.remove("hot")); }
   function light(n, pt, key) {
+    if (play || (drag && drag.moved)) return;
     if (cur !== n) { dark(); cur = n; svg.classList.add("dim");
-      [n, ...n.nb].forEach(o => { o.g.classList.add("hot"); if (o.t) o.t.classList.add("hot"); });
+      [n, ...n.nb].forEach(o => { o.g.classList.add("hot"); o.t.classList.add("hot"); });
       n.g.classList.add("me");
       links.forEach(l => { if (l.a === n || l.b === n) l.g.classList.add("hot"); }); }
     byKey = !!key; showTip(pt, n.tip);
   }
   const MOVE = new Map([["ArrowRight", 1], ["ArrowDown", 1], ["ArrowLeft", -1], ["ArrowUp", -1], ["Home", "first"], ["End", "last"]]);
+  // Where a pointer is, in the graph's own units
+  const spot = ev => { const r = svg.getBoundingClientRect(); return [(ev.clientX - r.left) * sim.W / r.width, (ev.clientY - r.top) * sim.H / r.height]; };
+
+  // ---- Play: the graph forms again. The hub alone, the categories spring out, then the activities one
+  // at a time, with the simulation live so they push each other into place. It ends on the settled layout,
+  // so it also puts back any node that was dragged. ----
+  const btn = $("graph-play"), ico = btn.querySelector("path"), word = btn.querySelector("span");
+  const PLAY = "M6 4.3v11.4a.8.8 0 0 0 1.2.7l9.3-5.7a.8.8 0 0 0 0-1.4L7.2 3.6A.8.8 0 0 0 6 4.3z", PAUSE = "M5.5 3.5h3.2v13H5.5zm5.8 0h3.2v13h-3.2z";
+  function dress() { const run = play && !paused;
+    ico.setAttribute("d", run ? PAUSE : PLAY); word.textContent = run ? "Pause" : play ? "Resume" : "Play";
+    const say = run ? "Pause the replay" : play ? "Resume the replay" : "Play: watch the map form again. Dots you moved go back to their places.";
+    btn.setAttribute("aria-label", say); btn.title = say; }
+  const reveal = (n, on) => { n.on = on; n.g.classList.toggle("off", !on); n.t.classList.toggle("off", !on); if (n.link) n.link.g.classList.toggle("off", !on); };
+  function startPlay() {
+    dark(); intro = false; drag = null; heat = 0; svg.classList.remove("drag", "pre");
+    nodes.forEach(n => { n.fix = false; n.vx = n.vy = 0; n.x = n.hx = n.ax; n.y = n.hy = n.ay; });   // back to the settled layout: nothing stays dragged
+    labels(); write();
+    // The pace follows the number of activities: about 5 s of arrivals at most, 7.5 s for the whole run
+    const step = clamp(5200 / acts.length, 60, 300); let at = 150;
+    catNodes.forEach(c => { c.at = at; at += 150; });
+    at += 300;
+    catNodes.forEach(c => c.kids.forEach(n => { n.at = at; at += step; }));   // biggest first within a category
+    play = {t: 0, acc: 0, end: at + 900}; paused = false; hub.fix = true;
+    nodes.forEach(n => { reveal(n, n === hub); if (!still.matches) { n.x = hub.hx; n.y = hub.hy; } });
+    svg.classList.add("playing"); dress(); paint(Infinity, 0); kick();
+  }
+  function endPlay() {
+    nodes.forEach(n => { reveal(n, true); n.fix = false; n.vx = n.vy = 0; n.x = n.hx; n.y = n.hy; });
+    play = null; paused = false; clock = 0; svg.classList.remove("playing"); dress();
+  }
+  function playStep(dt) {
+    play.t += dt;
+    for (const n of nodes) if (!n.on && n.at <= play.t) { reveal(n, true);
+      if (!still.matches) {   // it starts on its parent and is flicked towards its place
+        const dx = n.hx - n.up.x, dy = n.hy - n.up.y, d = Math.hypot(dx, dy) || 1;
+        n.x = n.up.x + dx / d * 2; n.y = n.up.y + dy / d * 2; n.vx = dx / d * 3; n.vy = dy / d * 3; } }
+    if (!still.matches) {   // under reduced motion nothing moves: the nodes fade in, in order, where they belong
+      const out = nodes.filter(n => n.on), ls = links.filter(l => l.b.on), share = (out.length / nodes.length) ** 2;
+      for (play.acc += dt; play.acc >= 16; play.acc -= 16) live(out, ls, .14, share); }
+    if (play.t >= play.end) endPlay();
+    paint(Infinity, 0);
+  }
+  btn.addEventListener("click", () => { if (!play) startPlay(); else { paused = !paused; dress(); kick(); } });
 
   function build() {
-    dark();
+    dark(); drag = null; heat = 0; play = null; paused = false; svg.classList.remove("drag", "playing"); dress();
     W = chartW();
     const N = acts.length, H = Math.round(clamp((30000 + 7000 * N) / W, Math.max(260, .42 * W), Math.min(640, 1.5 * W)));
     layout(W, H, clamp(W / 560, .78, 1) * (N > 24 ? .85 : 1));
@@ -845,7 +939,7 @@ $("subj-cards").innerHTML = CATS.map(c => {
       [[0, .95], [.3, .5], [.62, .14], [1, 0]].forEach(([o, a]) => el("stop", {offset: o, style: `stop-color:${col};stop-opacity:${a}`}, g)); };
     catNodes.forEach(c => glow(`gg${c.gi}`, c.col)); glow("ggh", "var(--hubglow)");
     const gE = el("g", {}, svg), gN = el("g", {}, svg), gT = el("g", {"aria-hidden": "true"}, svg);
-    links.forEach(l => { l.g = el("g", {class: "gedge", style: `--c:${l.col}`}, gE);
+    links.forEach(l => { l.g = el("g", {class: "gedge", style: `--c:${l.col}`}, gE); l.b.link = l;
       l.lines = [el("line", {class: "g2"}, l.g), el("line", {class: "g1"}, l.g)]; });
     const z = {act: 0, cat: 1, hub: 2};   // activities at the back, the hub on top
     [...nodes].sort((a, b) => z[a.kind] - z[b.kind]).forEach(n => {
@@ -859,11 +953,10 @@ $("subj-cards").innerHTML = CATS.map(c => {
           transform: `translate(${(-s / 2).toFixed(2)} ${(-s / 2).toFixed(2)}) scale(${(s / 20).toFixed(3)})`}, b); }
       el("circle", {class: "focus", r: (n.r + 6.5).toFixed(1)}, g);
       n.hit = el("circle", {class: "hit", r: Math.max(n.r + 3, 13).toFixed(1)}, g);
-      n.t = n.lab ? el("text", {class: n.kind}, gT) : null;
-      if (n.t) n.t.textContent = n.text;
+      n.t = el("text", {class: n.kind}, gT);
       g.addEventListener("mousemove", ev => light(n, ev));
       g.addEventListener("mouseleave", dark);
-      g.addEventListener("click", ev => { ev.stopPropagation(); light(n, ev); });
+      g.addEventListener("click", ev => { ev.stopPropagation(); if (performance.now() - dropAt > 400) light(n, ev); });   // the click that ends a drag is not a tap
       g.addEventListener("focus", () => { if (!g.matches(":focus-visible")) return;
         const r = n.hit.getBoundingClientRect(); light(n, {clientX: r.right - 8, clientY: r.bottom - 8}, true); });
       g.addEventListener("blur", dark);
@@ -873,36 +966,64 @@ $("subj-cards").innerHTML = CATS.map(c => {
         ev.preventDefault();
         const i = nodes.indexOf(n), to = nodes[m === "first" ? 0 : m === "last" ? nodes.length - 1 : (i + m + nodes.length) % nodes.length];
         tab.g.setAttribute("tabindex", -1); tab = to; to.g.setAttribute("tabindex", 0); to.g.focus(); });
+      // Dragging, mouse or touch. It only becomes a drag after 4 px, so a tap or click still shows the tooltip.
+      // The held node goes where the pointer goes; the live simulation moves the rest. Dropped, it stays put.
+      g.addEventListener("pointerdown", ev => { if (play || drag || ev.button > 0) return;
+        const p = spot(ev); drag = {n, id: ev.pointerId, x0: ev.clientX, y0: ev.clientY, ox: n.px - p[0], oy: n.py - p[1], moved: false};
+        try { g.setPointerCapture(ev.pointerId); } catch (_) {} });
+      g.addEventListener("pointermove", ev => { if (!drag || drag.n !== n || drag.id !== ev.pointerId) return;
+        if (!drag.moved) { if (Math.hypot(ev.clientX - drag.x0, ev.clientY - drag.y0) < 4) return;
+          dark(); drag.moved = true; intro = false; svg.classList.add("drag"); n.x = n.px; n.y = n.py; n.fix = true; }
+        const ox = n.x, oy = n.y, p = spot(ev); n.x = p[0] + drag.ox; n.y = p[1] + drag.oy; inside(n);
+        // what hangs from it comes along: a category takes its activities' places with it, the hub takes everyone's
+        for (const o of n === hub ? nodes : n.kids || []) { o.hx += n.x - ox; o.hy += n.y - oy; }
+        heat = 90; kick(); });
+      const drop = ev => { if (!drag || drag.n !== n || drag.id !== ev.pointerId) return;
+        const d = drag; drag = null; svg.classList.remove("drag");
+        if (d.moved) { dropAt = performance.now(); heat = 90; kick(); }
+        else if (ev.type === "pointerup" && ev.pointerType !== "mouse") light(n, ev); };   // a tap
+      g.addEventListener("pointerup", drop);
+      g.addEventListener("pointercancel", drop);
+      // A touch that starts on a node belongs to the graph (drag or tap), not to page scrolling; anywhere else still scrolls
+      g.addEventListener("touchstart", ev => { if (!play) ev.preventDefault(); }, {passive: false});
     });
-    paint(Infinity, clock);
+    write(); paint(Infinity, clock);
   }
 
-  // Motion: one loop for the settle and the drift. It only runs while the graph is on screen.
-  const awake = () => !still.matches && !sec.hidden && !document.hidden && seen;
+  // Motion: one loop for the opening settle, the drift, a drag and Play. It only runs while the graph is on
+  // screen and there is something to move (under reduced motion: only a drag, or Play when asked for).
+  const awake = () => !sec.hidden && !document.hidden && seen;
+  const busy = () => (play && !paused) || heat > 0 || (opened && !still.matches);
   function frame(now) {
     raf = 0; if (!awake()) return;
-    if (now - t0 < 1200) paint(now - t0, 0);
-    else if (cur) last = now;                 // hold still while a node is being read
-    else if (now - last >= 32) { clock += Math.min(48, now - last); last = now; paint(Infinity, clock); }
-    raf = requestAnimationFrame(frame);
+    const dt = clamp(now - prev, 0, 50); prev = now;
+    if (play) { if (!paused) playStep(dt); }
+    else if (heat > 0) {   // a drag, and the moment after it
+      for (acc += dt; acc >= 16 && heat > 0; acc -= 16) { live(nodes, links, .06, 1); heat--; }
+      if (heat <= 0 && !drag) { labels(); write(); }   // the labels find their places again once it has come to rest
+      paint(Infinity, clock); last = now; }
+    else if (intro) { if (now - t0 < 1200) paint(now - t0, 0); else { intro = false; paint(Infinity, clock); } }
+    else if (cur || drag) last = now;         // hold still while a node is being read or held
+    else if (!still.matches && now - last >= 32) { clock += Math.min(48, now - last); last = now; paint(Infinity, clock); }
+    if (busy()) raf = requestAnimationFrame(frame);
   }
-  const kick = () => { if (!raf && played && awake()) raf = requestAnimationFrame(frame); };
-  function play() {   // the first time the view is shown, the nodes open out from the middle
-    if (played || sec.hidden) return;
-    played = true; t0 = performance.now(); paint(0, 0); svg.classList.add("pre");
+  const kick = () => { if (!raf && awake() && busy()) { prev = performance.now(); raf = requestAnimationFrame(frame); } };
+  function unfold() {   // the first time the view is shown, the nodes open out from the middle
+    if (opened || sec.hidden) return;
+    opened = true; intro = true; t0 = performance.now(); paint(0, 0); svg.classList.add("pre");
     requestAnimationFrame(() => { svg.classList.remove("pre"); kick(); });
     // even if no frames are being drawn (a background tab), end on the settled picture
-    setTimeout(() => { svg.classList.remove("pre"); paint(Infinity, clock); }, 1300);
+    setTimeout(() => { svg.classList.remove("pre"); if (intro) { intro = false; paint(Infinity, clock); } }, 1300);
   }
   if ("IntersectionObserver" in window) new IntersectionObserver(es => { seen = es[es.length - 1].isIntersecting; kick(); }).observe(svg);
-  addEventListener("hashchange", () => { dark(); play(); kick(); });
+  addEventListener("hashchange", () => { dark(); unfold(); kick(); });
   document.addEventListener("visibilitychange", kick);
   document.addEventListener("click", dark);
   addEventListener("scroll", () => { if (cur && !byKey) dark(); }, {passive: true});
   let rz = 0;
   addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { if (chartW() !== W) build(); }, 200); });
   build();
-  queueMicrotask(play);   // after the last line of this script has picked the view
+  queueMicrotask(unfold);   // after the last line of this script has picked the view
 })();
 
 // ---------- Sessions ----------
