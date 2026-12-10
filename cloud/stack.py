@@ -123,6 +123,12 @@ class ShareStack(Stack):
         # Least privilege: only these actions, only here
         table.grant(fn, "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem")
         people.grant(fn, "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:Query")
+        # A change of username: is the new name some account's own? (reading one user, nothing else)
+        fn.add_environment("USER_POOL_ID", pool.user_pool_id)
+        pool.grant(fn, "cognito-idp:AdminGetUser")
+        # ...and sign-up refuses a name that someone took by changing theirs
+        presignup.add_environment("PEOPLE_TABLE", people.table_name)
+        people.grant(presignup, "dynamodb:GetItem")
         bucket.grant_put(fn, "data/*")
         bucket.grant_delete(fn, "data/*")
         url = fn.add_function_url(auth_type=lambda_.FunctionUrlAuthType.NONE)   # the secret is checked in code

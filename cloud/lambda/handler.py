@@ -10,7 +10,9 @@ People (accounts are optional; they live in a Cognito user pool, never here)
   GET  /people      (public)                       the people who chose to be shown, and what each is doing now
   GET  /people/me   (Bearer Cognito access token)  {username, show}
   PUT  /people/me   (Bearer Cognito access token)  {show: true|false}: appear in the list, or leave it
-  PUT  /people/now  (Bearer Cognito access token)  what this person is doing now (only while shown)
+  PUT  /people/now  (Bearer Cognito access token)  what this person is doing now (only while shown);
+                                                   "activity" (its name) only if their app sends it
+  PUT  /people/name (Bearer Cognito access token)  {username}: a new username (DELETE: back to the first one)
   POST /people/nudge (Bearer Cognito access token) {to, kind}: one of a few fixed messages to someone shown
   The same routes also answer under /api/ (the web page asks through CloudFront, which adds that prefix).
 
@@ -18,7 +20,8 @@ Design notes (docs/architecture/share-v1-architecture.html):
 - Report links need no account. The secret is the credential; the table keeps only its hash.
 - People: who is asking is decided by Cognito (the access token is checked with Cognito itself), never by
   a name in the request. A person is in the People table only while they choose to be shown: leaving the
-  list deletes the row. Only a username, a state, a category's label and colour, and times are stored.
+  list deletes the row. Only a username, a state, a category's label and colour, the activity's name
+  (if its owner shows it) and times are stored.
 - The S3 key comes from the verified share id, never from the request path.
 - Only JSON with the report's top-level keys, under MAX_BYTES, is stored. Nobody can host HTML here.
 - The session list is included only if the client sends it (an owner's choice), at most MAX_SESSIONS rows.
@@ -55,7 +58,8 @@ REGISTERS_PER_DAY = 500
 PEOPLE_ROOM = "all"                 # one list for now (the partition key leaves room for groups later)
 PEOPLE_MAX = 200
 MIN_SECONDS_BETWEEN_PEOPLE_NOW = 3
-STATUS_FIELDS = ("state", "updatedAt", "category", "color", "remaining", "planned")
+STATUS_FIELDS = ("state", "updatedAt", "category", "activity", "color", "remaining", "planned")
+ACTIVITY_MAX = 40                   # the activity's name, only if its owner's app sends it (their choice)
 USERNAME_ALPHABET = set(string.ascii_letters + string.digits + "_")
 USERNAME_MIN, USERNAME_MAX = 3, 20
 # Nudges: a tap on someone in the list. Never free text: the sender picks one of NUDGE_KINDS fixed
@@ -66,6 +70,14 @@ NUDGE_KINDS = 4
 NUDGE_SECONDS_PER_PERSON = 30       # one person gets at most one nudge in this time, from anyone
 NUDGE_SECONDS_PER_SENDER = 10       # and one sender waits this long between nudges
 NUDGE_SHOWN_SECONDS = 600           # a nudge is in the list this long, then it is old news
+# A new username: the account at Cognito keeps its first name for good (Cognito cannot change it), so the
+# name people see is kept here, in the People table under two other "rooms" the list never reads:
+#   name / <new name>       -> owner: the account that holds it (and "until" once it was given up)
+#   owner / <account name>  -> name: what that account is called now
+NAME_ROOM, OWNER_ROOM = "name", "owner"
+NAME_HELD_SECONDS = 30 * 86400      # a name someone gave up stays theirs this long: nobody else can
+                                    # take it at once and be mistaken for them (or seen by who selected them)
+RENAME_SECONDS = 60                 # one account changes its name at most this often
 TOKEN_CACHE_SECONDS = 300           # how long one warm function trusts a token it has already checked
 TOKEN_CACHE_MAX = 500
 
@@ -137,6 +149,8 @@ def handler(event, context=None):
             res = people_set(event, headers)
         elif route == "PUT /people/now":
             res = people_now(event, headers)
+        elif route in ("PUT /people/name", "DELETE /people/name"):
+            res = people_rename(event, headers, back=route.startswith("DELETE"))
         elif route == "POST /people/nudge":
             res = people_nudge(event, headers)
         else:
@@ -313,11 +327,42 @@ def pre_signup(event, context=None):
     They are shown to other people, on a public page, so nothing else may ever be in one."""
     if not valid_username(event.get("userName")):
         raise Exception("Usernames are 3 to 20 letters, digits or _")
+    # ...and not a name that someone took by changing theirs (Cognito does not know about those)
+    if os.environ.get("PEOPLE_TABLE"):
+        people, _ = people_clients()
+        if name_is_held(people.get_item(Key=name_key(event["userName"])).get("Item")):
+            raise Exception("That username is taken")
     return event
 
 
+def name_key(name):
+    return {"room": NAME_ROOM, "user": name.lower()}
+
+
+def owner_key(account):
+    return {"room": OWNER_ROOM, "user": account.lower()}
+
+
+def name_is_held(claim, by=None):
+    """Is this name taken by a change of username (by someone other than `by`)?"""
+    if not claim or (by and claim.get("owner") == by.lower()):
+        return False
+    return "until" not in claim or int(claim["until"]) > time.time()
+
+
 def signed_in(headers):
-    """The username Cognito gives for the Bearer access token, or None. The token is checked by Cognito
+    """The username of whoever sent the Bearer access token, or None: the one they chose if they changed
+    it, else the account's own."""
+    account = account_of(headers)
+    if not account:
+        return None
+    people, _ = people_clients()
+    chosen = (people.get_item(Key=owner_key(account)).get("Item") or {}).get("name")
+    return chosen if valid_username(chosen) else account
+
+
+def account_of(headers):
+    """The account name Cognito gives for the Bearer access token, or None. The token is checked by Cognito
     itself (GetUser), so an expired, revoked or made-up token is refused."""
     auth = headers.get("authorization", "")
     if not auth.startswith("Bearer ") or not 20 < len(auth) < 5000:
@@ -361,7 +406,7 @@ def public_person(item, viewer=None):
     out = {"username": item.get("username", ""), "state": item.get("state", "idle"),
            "updatedAt": int(item.get("updatedAt", 0))}
     if out["state"] != "idle":
-        for k in ("category", "color"):
+        for k in ("category", "activity", "color"):
             if item.get(k):
                 out[k] = item[k]
         for k in ("remaining", "planned"):
@@ -486,8 +531,72 @@ def people_set(event, headers):
     return reply(200, {"username": name, **audience_of(people.get_item(Key=person_key(name)).get("Item"))})
 
 
+def people_rename(event, headers, back=False):
+    """A new username for the caller ({"username": ...}), or, with `back`, the account's first one again.
+    Everything that is theirs follows: their row in the list moves to the new name. The account still
+    logs in with its email or its first username. Names other people typed before (a "selected" list)
+    are not rewritten: they named the old name."""
+    account = account_of(headers)
+    if not account:
+        return reply(401, {"error": "sign in again"})
+    new = account
+    if not back:
+        try:
+            data = json.loads(body_bytes(event)[:300])
+        except ValueError:
+            data = None
+        new = data.get("username") if isinstance(data, dict) else None
+        if not valid_username(new):
+            return reply(400, {"error": "not a username"})
+        if new.lower() == account.lower():
+            new = account
+    people, idp = people_clients()
+    me, at = account.lower(), int(time.time())
+    pointer = people.get_item(Key=owner_key(account)).get("Item") or {}
+    old = pointer["name"] if valid_username(pointer.get("name")) else account
+    if new != old:
+        if at - int(pointer.get("at", 0)) < RENAME_SECONDS:
+            return reply(429, {"error": "too soon"})
+        if new.lower() not in (old.lower(), me):
+            # take the name: free, mine already, or given up long enough ago...
+            try:
+                people.put_item(Item={**name_key(new), "owner": me, "at": at},
+                                ConditionExpression="attribute_not_exists(#u) OR #owner = :me OR #until <= :now",
+                                ExpressionAttributeNames={"#u": "user", "#owner": "owner", "#until": "until"},
+                                ExpressionAttributeValues={":me": me, ":now": at})
+            except Exception as e:
+                if not is_conditional_failure(e):
+                    raise
+                return reply(409, {"error": "taken"})
+            # ...and no account's own name
+            try:
+                idp.admin_get_user(UserPoolId=os.environ["USER_POOL_ID"], Username=new)
+                taken = True
+            except Exception as e:
+                taken = False
+                if type(e).__name__ != "UserNotFoundException":
+                    people.delete_item(Key=name_key(new))
+                    raise
+            if taken:
+                people.delete_item(Key=name_key(new))
+                return reply(409, {"error": "taken"})
+        if new == account:
+            people.delete_item(Key=owner_key(account))
+        else:
+            people.put_item(Item={**owner_key(account), "name": new, "at": at})
+        if old.lower() not in (new.lower(), me):   # the name given up: kept from others for a while
+            people.put_item(Item={**name_key(old), "owner": me, "at": at, "until": at + NAME_HELD_SECONDS})
+        row = people.get_item(Key=person_key(old)).get("Item")
+        if row:   # shown: the row moves, with its status and who sees it
+            people.put_item(Item={**row, **person_key(new), "username": new})
+            if old.lower() != new.lower():
+                people.delete_item(Key=person_key(old))
+    return reply(200, {"username": new, **audience_of(people.get_item(Key=person_key(new)).get("Item"))})
+
+
 def clean_person_now(data):
-    """Only the known fields, each checked. The activity's own name is never taken: only its category."""
+    """Only the known fields, each checked. The activity's name ("activity") is plain text the owner's app
+    sends only if they chose to show it: one short line, shown as text by every page."""
     if not isinstance(data, dict) or data.get("state") not in NOW_STATES:
         return None
     out = {"state": data["state"], "updatedAt": int(time.time())}
@@ -498,8 +607,11 @@ def clean_person_now(data):
         v = data.get(key)
         return int(max(0, min(top, v))) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
-    category, color = data.get("category"), data.get("color")
+    category, color, activity = data.get("category"), data.get("color"), data.get("activity")
+    activity = " ".join("".join(c if c.isprintable() else " " for c in activity).split())[:ACTIVITY_MAX] \
+        if isinstance(activity, str) else ""
     fields = {"category": category[:24] if isinstance(category, str) and category else None,
+              "activity": activity or None,
               "color": color if isinstance(color, str) and len(color) == 7 and color[0] == "#"
               and all(c in string.hexdigits for c in color[1:]) else None,
               "remaining": number("remaining", 6 * 3600), "planned": number("planned", 600)}

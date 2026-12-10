@@ -6,11 +6,15 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lambda"))
-os.environ.update({"TABLE": "share_keys", "BUCKET": "studynotch-reports", "SITE_URL": "https://dexample.cloudfront.net"})
+os.environ.update({"USER_POOL_ID": "pool", "TABLE": "share_keys", "BUCKET": "studynotch-reports", "SITE_URL": "https://dexample.cloudfront.net"})
 import handler as h  # noqa: E402
 
 
 class ConditionalCheckFailedException(Exception):
+    pass
+
+
+class UserNotFoundException(Exception):
     pass
 
 
@@ -185,27 +189,17 @@ class NotAuthorizedException(Exception):
 
 
 class FakePeople:
-    def __init__(self): self.rows = {}
-    def get_item(self, Key):
-        it = self.rows.get(Key["user"])
-        return {"Item": dict(it)} if it else {}
-    def put_item(self, Item, ConditionExpression=None, ExpressionAttributeNames=None, ExpressionAttributeValues=None):
-        old = self.rows.get(Item["user"])
-        if ConditionExpression and ConditionExpression.startswith("attribute_not_exists") and old:
-            raise ConditionalCheckFailedException()
-        if ConditionExpression and ConditionExpression.startswith("attribute_exists"):
-            if not old or old.get("lastNow", 0) > ExpressionAttributeValues[":before"]:
-                raise ConditionalCheckFailedException()
-        self.rows[Item["user"]] = dict(Item)
-    def delete_item(self, Key): self.rows.pop(Key["user"], None)
-    def update_item(self, Key, UpdateExpression, ConditionExpression, ExpressionAttributeNames, ExpressionAttributeValues,
-                    ReturnValues=None):
-        """Enough of DynamoDB for the handler: "SET #a = :a, ... [REMOVE #b, ...]" on a row that exists, and
-        conditions made of attribute_exists / attribute_not_exists / contains / "<=" / "=" with AND, OR, ( )."""
-        names, vals, row = ExpressionAttributeNames, ExpressionAttributeValues, self.rows.get(Key["user"])
-        assert ConditionExpression.startswith("attribute_exists(#u)")
-        have = row or {}
-        py = ConditionExpression
+    """The People table. `rows` is the list itself (room "all"), by user; `other` holds the other rooms."""
+    def __init__(self): self.rows, self.other = {}, {}
+    def _in(self, key):
+        return (self.rows, key["user"]) if key["room"] == h.PEOPLE_ROOM else (self.other, (key["room"], key["user"]))
+    @staticmethod
+    def _check(expression, names, vals, have):
+        """Enough of DynamoDB's conditions for the handler: attribute_exists / attribute_not_exists /
+        contains / "<=" / "=" with AND, OR, ( )."""
+        if not expression:
+            return
+        have, py = have or {}, expression
         py = re.sub(r"attribute_not_exists\((#\w+)\)", lambda m: f"({names[m[1]]!r} not in have)", py)
         py = re.sub(r"attribute_exists\((#\w+)\)", lambda m: f"({names[m[1]]!r} in have)", py)
         py = re.sub(r"contains\((#\w+), (:\w+)\)", lambda m: f"(vals[{m[2]!r}] in (have.get({names[m[1]]!r}) or []))", py)
@@ -214,6 +208,22 @@ class FakePeople:
         py = py.replace(" AND ", " and ").replace(" OR ", " or ")
         if not eval(py, {"have": have, "vals": vals}):
             raise ConditionalCheckFailedException()
+    def get_item(self, Key):
+        store, k = self._in(Key)
+        return {"Item": dict(store[k])} if k in store else {}
+    def put_item(self, Item, ConditionExpression=None, ExpressionAttributeNames=None, ExpressionAttributeValues=None):
+        store, k = self._in(Item)
+        self._check(ConditionExpression, ExpressionAttributeNames, ExpressionAttributeValues, store.get(k))
+        store[k] = dict(Item)
+    def delete_item(self, Key):
+        store, k = self._in(Key)
+        store.pop(k, None)
+    def update_item(self, Key, UpdateExpression, ConditionExpression, ExpressionAttributeNames, ExpressionAttributeValues,
+                    ReturnValues=None):
+        """"SET #a = :a, ... [REMOVE #b, ...]" on a row that exists."""
+        names, vals, row = ExpressionAttributeNames, ExpressionAttributeValues, self.rows.get(Key["user"])
+        assert ConditionExpression.startswith("attribute_exists(#u)")
+        self._check(ConditionExpression, names, vals, row)
         sets, _, removes = UpdateExpression[len("SET "):].partition(" REMOVE ")
         for part in sets.split(", "):
             k, v = part.split(" = ")
@@ -232,6 +242,9 @@ class FakeIdp:
         self.calls += 1
         if AccessToken not in self.tokens: raise NotAuthorizedException()
         return {"Username": self.tokens[AccessToken]}
+    def admin_get_user(self, UserPoolId, Username):
+        if Username.lower() not in {n.lower() for n in self.tokens.values()}: raise UserNotFoundException()
+        return {"Username": Username}
 
 
 def tok(name):
@@ -376,6 +389,19 @@ class PeopleTests(unittest.TestCase):
         self.assertNotIn("Secret thesis", json.dumps(h._people.rows))
         self.assertEqual(self.call("PUT", "/people/now", {"state": "dancing"}, name="sara_99")[0], 400)
 
+    def test_the_activitys_name_is_shown_only_when_it_is_sent(self):
+        self.both_shown()
+        status = {"state": "running", "category": "Personal", "color": "#59a6ff", "remaining": 600, "planned": 25}
+        self.call("PUT", "/people/now", {**status, "activity": "  Eat\n<b>lunch</b>\u0007 " + "x" * 90}, name="Aqmal")
+        shown = self.person("Aqmal")["activity"]
+        self.assertTrue(shown.startswith("Eat <b>lunch</b> x"))          # one line of plain text (pages show it as text)
+        self.assertEqual(len(shown), h.ACTIVITY_MAX)
+        h._people.rows["aqmal"]["lastNow"] -= 10
+        self.call("PUT", "/people/now", status, name="Aqmal")             # switched off: the next status drops it
+        self.assertNotIn("activity", self.person("Aqmal"))
+        self.call("PUT", "/people/now", {**status, "activity": 7}, name="sara_99")
+        self.assertNotIn("activity", self.person("sara_99"))
+
     def test_status_is_not_taken_too_often(self):
         self.call("PUT", "/people/me", {"show": True}, name="Aqmal")
         now = {"state": "running", "remaining": 60}
@@ -463,6 +489,87 @@ class PeopleTests(unittest.TestCase):
         self.assertEqual(self.person("sara_99")["nudge"]["kind"], 3)
         h._people.rows["sara_99"]["nudgeAt"] -= h.NUDGE_SHOWN_SECONDS + 1
         self.assertNotIn("nudge", self.person("sara_99"))
+
+    # ---- a new username ----
+
+    def later(self, account, seconds=None):
+        """Time passes for this account's last change of name."""
+        h._people.other[("owner", account.lower())]["at"] -= seconds or h.RENAME_SECONDS + 1
+
+    def test_a_new_username_is_who_i_am_everywhere(self):
+        self.both_shown()
+        self.call("PUT", "/people/now", {"state": "running", "category": "Study", "color": "#59a6ff", "remaining": 900, "planned": 25}, name="Aqmal")
+        code, body, _ = self.call("PUT", "/people/name", {"username": "Nik_02"}, name="Aqmal")
+        self.assertEqual((code, body["username"], body["show"]), (200, "Nik_02", True))
+        self.assertEqual(self.call("GET", "/people/me", name="Aqmal")[1]["username"], "Nik_02")   # same account, new name
+        self.assertEqual(sorted(self.names()), ["Nik_02", "sara_99"])
+        self.assertEqual(self.person("Nik_02")["category"], "Study")                               # the status came along
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "Nik_02", "kind": 1}, name="sara_99")[0], 200)
+        self.assertEqual(self.person("Nik_02")["nudge"]["from"], "sara_99")
+        h._people.rows["nik_02"]["lastNow"] -= 10
+        self.assertEqual(self.call("PUT", "/people/now", {"state": "idle"}, name="Aqmal")[0], 200)
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 0}, name="Aqmal")[0], 200)
+        self.assertEqual(self.person("sara_99")["nudge"]["from"], "Nik_02")
+
+    def test_someone_who_is_not_shown_can_change_their_name_too(self):
+        self.assertEqual(self.call("PUT", "/people/name", {"username": "Nik_02"}, name="Aqmal")[1],
+                         {"username": "Nik_02", "show": False, "audience": "private", "allow": []})
+        self.assertEqual(h._people.rows, {})
+        self.call("PUT", "/people/me", {"show": True}, name="Aqmal")
+        self.assertEqual(self.names(), ["Nik_02"])
+
+    def test_a_name_in_use_cannot_be_taken(self):
+        h._idp.tokens[tok("lina")] = "lina"
+        self.assertEqual(self.call("PUT", "/people/name", {"username": "SARA_99"}, name="Aqmal")[0], 409)   # an account's own
+        self.assertNotIn(("name", "sara_99"), h._people.other)
+        self.assertEqual(self.call("PUT", "/people/name", {"username": "Nik_02"}, name="Aqmal")[0], 200)
+        self.assertEqual(self.call("PUT", "/people/name", {"username": "nik_02"}, name="lina")[0], 409)      # someone's new one
+        self.assertEqual(self.call("PUT", "/people/name", {"username": "aqmal"}, name="lina")[0], 409)       # their first one: still theirs
+        self.assertEqual(self.call("GET", "/people/me", name="lina")[1]["username"], "lina")
+        os.environ["PEOPLE_TABLE"] = "people"
+        try:
+            with self.assertRaises(Exception):
+                h.pre_signup({"userName": "NIK_02"})                                                         # nor by signing up
+            self.assertEqual(h.pre_signup({"userName": "hakim"})["userName"], "hakim")
+        finally:
+            del os.environ["PEOPLE_TABLE"]
+
+    def test_a_name_given_up_is_kept_from_others_for_a_while(self):
+        h._idp.tokens[tok("lina")] = "lina"
+        self.call("PUT", "/people/name", {"username": "Nik_02"}, name="Aqmal")
+        self.later("Aqmal")
+        self.assertEqual(self.call("PUT", "/people/name", {"username": "Nik_03"}, name="Aqmal")[0], 200)
+        self.assertEqual(self.call("PUT", "/people/name", {"username": "Nik_02"}, name="lina")[0], 409)
+        h._people.other[("name", "nik_02")]["until"] -= h.NAME_HELD_SECONDS + 1
+        self.assertEqual(self.call("PUT", "/people/name", {"username": "Nik_02"}, name="lina")[0], 200)
+        self.later("Aqmal")
+        self.assertEqual(self.call("PUT", "/people/name", {"username": "Nik_02"}, name="Aqmal")[0], 409)     # now it is lina's
+
+    def test_going_back_to_the_first_name(self):
+        self.both_shown()
+        self.call("PUT", "/people/name", {"username": "Nik_02"}, name="Aqmal")
+        self.assertEqual(self.call("PUT", "/people/name", {"username": "Nik_03"}, name="Aqmal")[0], 429)     # not twice in a minute
+        self.later("Aqmal")
+        self.assertEqual(self.call("DELETE", "/people/name", name="Aqmal")[1]["username"], "Aqmal")
+        self.assertEqual(sorted(self.names()), ["Aqmal", "sara_99"])
+        self.assertNotIn(("owner", "aqmal"), h._people.other)
+        self.assertIn("until", h._people.other[("name", "nik_02")])
+        self.assertEqual(self.call("PUT", "/people/name", {"username": "Nik_02"}, name="Aqmal")[0], 200)     # and theirs to take again
+
+    def test_only_capitals_changed(self):
+        self.both_shown()
+        self.assertEqual(self.call("PUT", "/people/name", {"username": "AQMAL"}, name="Aqmal")[1]["username"], "Aqmal")
+        self.call("PUT", "/people/name", {"username": "nik_02"}, name="Aqmal")
+        self.later("Aqmal")
+        self.assertEqual(self.call("PUT", "/people/name", {"username": "Nik_02"}, name="Aqmal")[1]["username"], "Nik_02")
+        self.assertEqual(sorted(self.names()), ["Nik_02", "sara_99"])
+        self.assertNotIn("until", h._people.other[("name", "nik_02")])
+
+    def test_a_new_name_is_checked_and_needs_a_real_token(self):
+        for bad in ("ab", "a b", "<b>x</b>", "x" * 21, 7, None):
+            self.assertEqual(self.call("PUT", "/people/name", {"username": bad}, name="Aqmal")[0], 400)
+        self.assertEqual(self.call("PUT", "/people/name", {"username": "Nik_02"}, token="made-up-" + "x" * 30)[0], 401)
+        self.assertEqual(h._people.other, {})
 
     def test_only_plain_usernames_can_sign_up(self):
         for good in ("Aqmal", "sara_99", "abc", "A" * 20):
