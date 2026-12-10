@@ -1,0 +1,6 @@
+AWS service, group and resource icons in this folder are from the AWS Architecture Icons set
+(https://aws.amazon.com/architecture/icons/), copied from the npm package "aws-icons" 3.3.0.
+They are used here only to show which AWS services KaizeNotch uses. AWS and the service names are
+trademarks of Amazon Web Services; this site is not affiliated with or endorsed by AWS.
+
+repo.svg and package.svg are drawn for this site.

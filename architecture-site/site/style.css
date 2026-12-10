@@ -1,0 +1,80 @@
+:root {
+  --bg: #f6f7f9; --card: #ffffff; --ink: #16191f; --soft: #545b64; --line: #6b7480; --rule: #d5dbdb;
+  --hot: #0972d3; --hot-ink: #ffffff; --box: #879596; --tile: #ffffff; --pick: rgba(9, 114, 211, .12);
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f141a; --card: #171d25; --ink: #e9ecef; --soft: #a7b0bb; --line: #8d97a3; --rule: #323b46;
+    --hot: #4da3ff; --hot-ink: #06121f; --box: #6f7b88; --tile: #f2f3f3; --pick: rgba(77, 163, 255, .18);
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1340px; margin: 0 auto; padding: 28px 20px 56px; }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -.01em; }
+h2 { font-size: 21px; margin: 44px 0 4px; }
+h3 { font-size: 17px; margin: 0 0 6px; }
+p { margin: 0 0 10px; }
+.lead { color: var(--soft); max-width: 70ch; }
+.hint { color: var(--soft); font-size: 14px; margin: 0 0 12px; }
+
+#flows { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 12px; }
+#flows button { font: inherit; font-size: 15px; padding: 7px 14px; border-radius: 999px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); cursor: pointer; }
+#flows button:hover { border-color: var(--hot); }
+#flows button[aria-pressed="true"] { background: var(--hot); border-color: var(--hot); color: var(--hot-ink); font-weight: 600; }
+button:focus-visible, .node:focus-visible, li:focus-visible { outline: 3px solid var(--hot); outline-offset: 2px; }
+
+.scroll { overflow-x: auto; background: var(--card); border: 1px solid var(--rule); border-radius: 12px; }
+.scroll svg { display: block; width: 100%; height: auto; min-width: 980px; }
+
+.panels { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; margin-top: 16px; }
+.panel { background: var(--card); border: 1px solid var(--rule); border-radius: 12px; padding: 18px 20px; min-height: 150px; }
+.panel ol, .panel ul { margin: 0; padding-left: 22px; }
+.panel li { margin: 0 0 8px; padding: 2px 4px; border-radius: 6px; }
+.panel ol li:hover, .panel ol li:focus { background: var(--pick); }
+.panel .empty { color: var(--soft); }
+.parthead { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+.parthead img { border-radius: 4px; background: var(--tile); }
+.parthead h3 { margin: 0; }
+.parthead .sub { margin: 0; color: var(--soft); font-size: 14px; }
+@media (max-width: 820px) { .panels { grid-template-columns: 1fr; } h1 { font-size: 25px; } }
+
+footer { margin-top: 44px; padding-top: 16px; border-top: 1px solid var(--rule); color: var(--soft); font-size: 13.5px; }
+footer a, .lead a { color: var(--hot); }
+
+/* ---- the diagrams ---- */
+svg text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: var(--ink); }
+.box rect { fill: none; stroke: var(--box); stroke-width: 1.5; }
+.box.soft rect { stroke-dasharray: 6 5; stroke-width: 1.2; }
+.boxname { font-size: 14px; font-weight: 600; }
+.box.soft .boxname { font-size: 12.5px; fill: var(--soft); font-weight: 600; }
+.boxnote { font-size: 12.5px; fill: var(--soft); }
+
+.edge path { fill: none; stroke: var(--line); stroke-width: 1.6; stroke-linejoin: round; }
+.head { fill: var(--line); }
+.head.hot { fill: var(--hot); }
+.elabel { font-size: 12.5px; fill: var(--soft); paint-order: stroke; stroke: var(--card); stroke-width: 5px; stroke-linejoin: round; }
+.badge { display: none; }
+.badge rect { fill: var(--hot); }
+.badge text { fill: var(--hot-ink); font-size: 12.5px; font-weight: 700; }
+
+.node { cursor: pointer; outline: none; }
+.node .hit { fill: transparent; }
+.node:hover .hit, .node.picked .hit { fill: var(--pick); }
+.node .tile { fill: var(--tile); }
+.nname { font-size: 13.5px; font-weight: 600; }
+.nsub { font-size: 12.5px; fill: var(--soft); }
+
+/* a flow is chosen: its arrows are bold and numbered, the rest steps back */
+svg.flow .edge { opacity: .22; }
+svg.flow .edge.hot { opacity: 1; }
+svg.flow .edge.hot path { stroke: var(--hot); stroke-width: 2.6; }
+svg.flow .edge.hot .elabel { fill: var(--ink); font-weight: 600; }
+svg.flow .edge.hot .badge { display: inline; }
+svg.flow .node { opacity: .38; }
+svg.flow .node.on, svg.flow .node.picked, svg.flow .node:hover, svg.flow .node:focus { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .edge, .node { transition: opacity .2s ease; }
+}

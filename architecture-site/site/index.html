@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KaizeNotch architecture</title>
+<meta name="description" content="How KaizeNotch works: the Mac and Windows apps, and the small AWS stack behind sharing, accounts and People.">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="icons/cloudfront.svg" type="image/svg+xml">
+<script src="data.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>KaizeNotch architecture</h1>
+  <p class="lead">KaizeNotch is a focus timer for Mac and Windows. It keeps your data on your own computer. A small, serverless AWS stack adds three optional things: an account, a report you can share as a web link, and a People list where friends can nudge each other.</p>
+
+  <h2>How the parts talk</h2>
+  <p class="hint">Arrows point from the caller to what it calls. Choose a flow to follow it step by step. Select any part to read what it does.</p>
+  <div id="flows" role="group" aria-label="Flows"></div>
+  <div class="scroll"><svg id="system" role="img" aria-label="Diagram: the KaizeNotch apps and browsers on the left; inside AWS: Cognito, three Lambda functions, two DynamoDB tables, an S3 bucket and CloudFront."></svg></div>
+  <div class="panels">
+    <section class="panel" id="steps" aria-live="polite"></section>
+    <section class="panel" id="part" aria-live="polite"><p class="empty">Select a part of the diagram to read what it does and what it keeps.</p></section>
+  </div>
+
+  <h2>How it ships</h2>
+  <p class="hint">From the code to the people who use it, and how this page gets here.</p>
+  <div class="scroll"><svg id="delivery" role="img" aria-label="Diagram: code goes from the developer's Mac to GitHub, then to Homebrew and Scoop; GitHub uploads this site to S3 through a short-lived IAM role; CloudFront serves it."></svg></div>
+  <div class="panels">
+    <section class="panel">
+      <h3>Three ways things reach people</h3>
+      <ul>
+        <li><strong>The apps:</strong> a version tag on GitHub builds the release. Mac users update with Homebrew, Windows users with the installer or Scoop.</li>
+        <li><strong>The cloud stack:</strong> created and changed by one command, run by hand.</li>
+        <li><strong>This page:</strong> every change merged to the main branch is checked, uploaded to S3 and refreshed in CloudFront by a GitHub workflow.</li>
+      </ul>
+    </section>
+    <section class="panel" id="part2" aria-live="polite"><p class="empty">Select a part of the diagram to read what it does.</p></section>
+  </div>
+
+  <noscript><p>The diagrams on this page are drawn with JavaScript. Please switch it on to see them.</p></noscript>
+
+  <footer>
+    <p>AWS service icons are from the AWS Architecture Icons set and are used only to show which AWS services KaizeNotch uses. AWS and its service names are trademarks of Amazon Web Services. This site is not affiliated with or endorsed by AWS.</p>
+  </footer>
+</main>
+</body>
+</html>
