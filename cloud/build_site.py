@@ -18,7 +18,7 @@ LOADER = """<script>
 // The viewer's chosen theme (the switch in the page keeps it in this browser) is put on before the
 // report is fetched, so the page is not drawn in the other theme while the data is on its way.
 try { const v = localStorage.getItem("kaizenotch-report-theme"); if (v === "light" || v === "dark") document.documentElement.setAttribute("data-theme", v); } catch (_) {}
-try { if (localStorage.getItem("kaizenotch-report-style") === "notion") document.documentElement.setAttribute("data-style", "notion"); } catch (_) {}
+try { const v = localStorage.getItem("kaizenotch-report-style"); if (v === "notion" || v === "pencil") document.documentElement.setAttribute("data-style", v); } catch (_) {}
 (async () => {
   const id = location.pathname.split("/").filter(Boolean).pop() || "";
   let data = null, loaded = "";

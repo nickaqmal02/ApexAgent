@@ -459,8 +459,91 @@ section{animation:fade .25s ease-out}
   :root[data-style="notion"] h1{font-size:32px}
   :root[data-style="notion"] .tabbar a{padding:4px 6px;font-size:13px;gap:4px}
   :root[data-style="notion"] .tabbar svg{width:16px;height:16px}}
+
+/* ===== Style: Pencil. The same page as a pencil sketch in a dotted notebook: graphite lines for borders,
+   corners that are never quite even, a handwriting face, pencil shading (hatching) in the bars, coloured
+   pencils for the categories, the quote on a sticky note. In the dark it is chalk on a board.
+   Only colours, type and shapes change. Chosen by the viewer (data-style on <html>). */
+:root[data-style="pencil"]{
+  --bg:var(--L,#faf7f0) var(--D,#262b2f); --card:var(--L,#fffdf8) var(--D,#2c3237); --ink:var(--L,#2b2b2b) var(--D,#ecebe4);
+  --ink2:var(--L,#2b2b2bbf) var(--D,#ecebe4bf); --ink3:var(--L,#2b2b2b66) var(--D,#ecebe466);
+  --sep:var(--L,#2b2b2b47) var(--D,#ecebe447); --fill:var(--L,#2b2b2b14) var(--D,#ecebe417);
+  --green:var(--L,#4f8a5b) var(--D,#8fc79a); --orange:var(--L,#c9702a) var(--D,#e6a56b); --red:var(--L,#c4524a) var(--D,#e58a84);
+  --blue:var(--L,#3f6fa8) var(--D,#8db4e0); --purple:var(--L,#7b5ea7) var(--D,#b9a3dd); --teal:var(--L,#3d8a8a) var(--D,#86c9c9);
+  --tx:var(--L,#2b2b2b) var(--D,#ecebe4); --txa:var(--L,30%) var(--D,12%);
+  --accent:var(--L,#2b2b2b) var(--D,#4a535b); --seg-on:var(--ink);
+  --bar-bg:var(--bg);
+  --glass:var(--card); --glass-edge:var(--ink); --glass-hi:transparent; --glass-shadow:0 0 #0000;
+  --blob1:transparent; --blob2:transparent; --blob3:transparent; --blob4:transparent;
+  --academic:var(--L,#3f6fa8) var(--D,#8db4e0); --health:var(--L,#4f8a5b) var(--D,#8fc79a);
+  --soul:var(--L,#c2902a) var(--D,#e3c06d); --personal:var(--L,#c8648e) var(--D,#e59bb9);
+  --s1:var(--L,#3f6fa8) var(--D,#8db4e0); --s2:var(--L,#c9702a) var(--D,#e6a56b); --s3:var(--L,#4f8a5b) var(--D,#8fc79a); --s4:var(--L,#c2902a) var(--D,#e3c06d);
+  --s5:var(--L,#c8648e) var(--D,#e59bb9); --s6:var(--L,#8a6a4f) var(--D,#c9ad94); --s7:var(--L,#7b5ea7) var(--D,#b9a3dd); --s8:var(--L,#c4524a) var(--D,#e58a84);
+  --gglow:var(--L,.12) var(--D,.22); --hubglow:var(--L,#2b2b2b) var(--D,#ecebe4); --glabel:var(--L,#faf7f0e6) var(--D,#262b2fd9);
+  --text:"Chalkboard SE","Segoe Print","Ink Free","Comic Sans MS","Comic Neue","Bradley Hand",system-ui,sans-serif;
+  --round:var(--text);
+  --dot:var(--L,#2b2b2b21) var(--D,#ecebe41c);
+  --note:var(--L,#fff2a8) var(--D,#4d4a2c);
+  --wob:255px 15px 225px 15px/15px 225px 15px 255px;      /* corners drawn by hand: no two alike */
+  --wob2:15px 225px 15px 255px/255px 15px 225px 15px;
+  --smudge:var(--L,3px 4px 0 #2b2b2b1c) var(--D,3px 4px 0 #0000004d)}
+:root[data-style="pencil"] body{letter-spacing:0;background:var(--bg) radial-gradient(var(--dot) 1px,transparent 1.2px) 0 0/22px 22px}
+:root[data-style="pencil"] body::before{display:none}
+:root[data-style="pencil"] .date{letter-spacing:.04em}
+:root[data-style="pencil"] h1{font:700 38px/1.15 var(--text);letter-spacing:0}
+:root[data-style="pencil"] h1,:root[data-style="pencil"] h2:not(.gh){text-decoration:underline wavy var(--ink3) 1.5px;text-underline-offset:7px}
+:root[data-style="pencil"] h2{font:700 23px/1.25 var(--text);letter-spacing:0;margin:30px 0 14px}
+:root[data-style="pencil"] :is(.card,.list){background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none;border:2px solid var(--ink);border-radius:var(--wob);box-shadow:var(--smudge)}
+:root[data-style="pencil"] .grid>.card:nth-child(even),:root[data-style="pencil"] .list:nth-of-type(even){border-radius:var(--wob2)}
+:root[data-style="pencil"] .card{padding:14px 18px 16px}
+/* the quote: a sticky note, a little crooked */
+:root[data-style="pencil"] .quote{background:var(--note);-webkit-backdrop-filter:none;backdrop-filter:none;border:2px solid var(--ink);border-radius:var(--wob2);
+  box-shadow:var(--smudge);transform:rotate(-.5deg);padding:16px 18px;gap:10px;margin-bottom:16px}
+:root[data-style="pencil"] .quote::before{content:"\270F\FE0F";font-size:20px;line-height:1.35;flex:none}
+:root[data-style="pencil"] .quote p em{color:inherit;text-decoration:underline wavy 1.5px;text-underline-offset:4px}
+:root[data-style="pencil"] .heatwrap{background:transparent;border:1.5px dashed var(--ink3);border-radius:14px 9px 16px 10px}
+:root[data-style="pencil"] .heat .c{border-radius:4px 2px 5px 3px}
+:root[data-style="pencil"] .heat .c,:root[data-style="pencil"] .heat .c::after{animation:none}
+:root[data-style="pencil"] .heat .c:hover{animation:none;transform:rotate(-4deg) scale(1.15);filter:none;box-shadow:0 0 0 1.5px var(--ink)}
+:root[data-style="pencil"] .big{font:700 30px/1.1 var(--text)}
+:root[data-style="pencil"] .big small{font:400 16px var(--text)}
+/* controls: an outline in pencil; the chosen one is coloured in */
+:root[data-style="pencil"] :is(.chip,.gbtn,.delta,.opt){border-radius:var(--wob);background-color:transparent;box-shadow:inset 0 0 0 1.5px var(--ink)}
+:root[data-style="pencil"] .opt{border-color:transparent}
+:root[data-style="pencil"] .delta{box-shadow:inset 0 0 0 1.5px currentColor}
+:root[data-style="pencil"] .chip[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+:root[data-style="pencil"] .chip[aria-pressed="true"] i{background:var(--bg)}
+:root[data-style="pencil"] .opt.on{background:color-mix(in srgb,var(--c) 26%,transparent);box-shadow:inset 0 0 0 1.5px var(--c)}
+:root[data-style="pencil"] :is(.theme,.seg,.styles){background:transparent;border-radius:var(--wob);box-shadow:inset 0 0 0 1.5px var(--ink);padding:3px}
+:root[data-style="pencil"] :is(.theme,.seg,.styles) button{border-radius:var(--wob2)}
+:root[data-style="pencil"] :is(.theme,.seg,.styles) button[aria-pressed="true"]{background:var(--ink);color:var(--bg);box-shadow:none}
+@media (hover:hover){
+  :root[data-style="pencil"] .chip:not([aria-pressed="true"]):hover,:root[data-style="pencil"] .gbtn:hover,
+  :root[data-style="pencil"] :is(.theme,.seg,.styles) button:not([aria-pressed="true"]):hover{background-color:var(--fill)}}
+/* category badges: the icon in coloured pencil inside a drawn box */
+:root[data-style="pencil"] :is(.cico,.li .ic,.subj .cat i){background:transparent;color:color-mix(in srgb,var(--c),var(--tx) var(--txa));border:1.5px solid var(--c);border-radius:7px 4px 8px 5px}
+:root[data-style="pencil"] :is(.cico,.li .ic) svg{fill:color-mix(in srgb,var(--c),var(--tx) var(--txa))}
+/* pencil shading: bars and progress are hatched, not filled */
+:root[data-style="pencil"] .cmp .track{background:repeating-linear-gradient(-45deg,var(--fill) 0 2px,transparent 2px 7px);border-radius:5px 3px 6px 4px}
+:root[data-style="pencil"] .cmp .fillbar{background:repeating-linear-gradient(-45deg,var(--t) 0 3px,color-mix(in srgb,var(--t) 28%,transparent) 3px 5.5px);border:1.5px solid var(--t);border-radius:5px 3px 6px 4px}
+:root[data-style="pencil"] .dots span{height:10px;border-radius:5px 3px 6px 4px;background:transparent;box-shadow:inset 0 0 0 1.5px var(--ink3)}
+:root[data-style="pencil"] .dots span.on{background:repeating-linear-gradient(-45deg,var(--c) 0 2.5px,color-mix(in srgb,var(--c) 30%,transparent) 2.5px 5px);box-shadow:inset 0 0 0 1.5px var(--c)}
+:root[data-style="pencil"] .dots span.half{background:linear-gradient(90deg,color-mix(in srgb,var(--c) 70%,transparent) var(--p),transparent var(--p));box-shadow:inset 0 0 0 1.5px var(--c)}
+:root[data-style="pencil"] .week .dot{border-radius:52% 48% 55% 45%/48% 55% 45% 52%}
+:root[data-style="pencil"] .week .dot.future{border:1.5px dashed var(--ink3)}
+/* the charts and rings wobble like a line drawn freehand */
+:root[data-style="pencil"] :is(svg.chart,.ring,.mini,.hstat svg){filter:url(#rough)}
+:root[data-style="pencil"] .li+.li::before{left:14px;right:14px;border-top:1.5px dashed var(--sep)}
+:root[data-style="pencil"] :is(.hfoot,.stats,.hstats){border-top-style:dashed;border-top-width:1.5px}
+:root[data-style="pencil"] .tip{background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:var(--wob);box-shadow:0 0 0 1.5px var(--ink),var(--smudge)}
+:root[data-style="pencil"] .tabbar{-webkit-backdrop-filter:none;backdrop-filter:none;border-top:2px solid var(--ink)}
+:root[data-style="pencil"] .tabbar a[aria-current="page"]{color:var(--ink);font-weight:700;text-decoration:underline wavy 1.5px;text-underline-offset:4px}
+:root[data-style="pencil"] #live{border-radius:var(--wob);border:2px solid var(--ink)}
+:root[data-style="pencil"] :focus-visible{outline:2px dashed var(--ink);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){:root[data-style="pencil"] .heat .c:hover{transform:none}}
 </style></head>
 <body>
+<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute"><filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".045" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G"/></filter></svg>
 <main class="wrap">
   <header>
     <div class="date"><span id="today-date"></span><span class="upd" id="upd" hidden>Updated <span id="gen"></span></span></div>
@@ -470,6 +553,7 @@ section{animation:fade .25s ease-out}
       <div class="styles" id="styles" role="group" aria-label="Style">
         <button type="button" data-style-set="kaizen" aria-pressed="true" title="Kaizen style: glass cards and colour">Kaizen</button>
         <button type="button" data-style-set="notion" aria-pressed="false" title="Notion style: a clean page, like a Notion workspace">Notion</button>
+        <button type="button" data-style-set="pencil" aria-pressed="false" title="Pencil style: hand-drawn on paper, a chalkboard in the dark">Pencil</button>
       </div>
       <div class="theme" id="theme" role="group" aria-label="Theme">
         <button type="button" data-theme-set="auto" aria-pressed="true" aria-label="Auto: follow this device" title="Auto: follow this device"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm0 1.8v12.4a6.2 6.2 0 0 0 0-12.4z"/></svg></button>
@@ -596,16 +680,17 @@ const D = __DATA__;
 // The viewer's own choice, kept in this browser only and sent nowhere. It is the first thing this script does.
 // Storage can be refused (a page opened from disk, private mode): then the choice lasts for this visit.
 { const root = document.documentElement, KEY = "kaizenotch-report-theme", LOOK = "kaizenotch-report-style";
-  const BARS = {kaizen: {light: "#f2f2f7", dark: "#000000"}, notion: {light: "#ffffff", dark: "#191919"}};
+  const BARS = {kaizen: {light: "#f2f2f7", dark: "#000000"}, notion: {light: "#ffffff", dark: "#191919"}, pencil: {light: "#faf7f0", dark: "#262b2f"}};
+  const known = v => v === "notion" || v === "pencil";
   const looks = [...document.querySelectorAll("#styles button")];
   let look = "kaizen";
-  try { if (localStorage.getItem(LOOK) === "notion") look = "notion"; } catch (_) {}
+  try { const v = localStorage.getItem(LOOK); if (known(v)) look = v; } catch (_) {}
   const metas = [...document.querySelectorAll('meta[name="theme-color"]')], btns = [...document.querySelectorAll("#theme button")];
   let choice = "auto";
   try { const v = localStorage.getItem(KEY); if (v === "light" || v === "dark") choice = v; } catch (_) {}
   const apply = () => {
     if (choice === "auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", choice);
-    if (look === "notion") root.setAttribute("data-style", "notion"); else root.removeAttribute("data-style");
+    if (known(look)) root.setAttribute("data-style", look); else root.removeAttribute("data-style");
     const BAR = BARS[look];
     looks.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.styleSet === look)));
     // the browser's own bar: in Auto each tag keeps the colour for its media query, otherwise both carry the chosen one
@@ -617,11 +702,11 @@ const D = __DATA__;
     choice = b.dataset.themeSet === "light" || b.dataset.themeSet === "dark" ? b.dataset.themeSet : "auto";
     try { if (choice === "auto") localStorage.removeItem(KEY); else localStorage.setItem(KEY, choice); } catch (_) {}
     apply(); }));
-  // Style (Kaizen or Notion): the same kind of choice, kept the same way. The activity map measures its
+  // Style (Kaizen, Notion or Pencil): the same kind of choice, kept the same way. The activity map measures its
   // labels in the page's font, so it is told to draw itself again.
   looks.forEach(b => b.addEventListener("click", () => {
-    look = b.dataset.styleSet === "notion" ? "notion" : "kaizen";
-    try { if (look === "notion") localStorage.setItem(LOOK, look); else localStorage.removeItem(LOOK); } catch (_) {}
+    look = known(b.dataset.styleSet) ? b.dataset.styleSet : "kaizen";
+    try { if (known(look)) localStorage.setItem(LOOK, look); else localStorage.removeItem(LOOK); } catch (_) {}
     apply(); window.dispatchEvent(new Event("resize")); })); }
 // ---------- Quote: "New quote" asks a quotes service for another one ----------
 // Nothing is asked until the button is pressed. The answer is text from another site, so it is only ever

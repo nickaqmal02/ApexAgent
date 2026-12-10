@@ -34,7 +34,7 @@ which version is the newest; nothing about you is sent.
 ### The report
 
 **Open My Report** opens the report in your browser. At its top right you choose the look, and your
-browser remembers it: **Kaizen** or **Notion** style, and Auto, Light or Dark. **New quote** (Habits tab)
+browser remembers it: **Kaizen**, **Notion** or **Pencil** style, and Auto, Light or Dark. **New quote** (Habits tab)
 fetches another quote from a free quotes service only when you press it. On the Activities tab, **Play**
 replays the activity map with sparks, at the speed you pick.
 
