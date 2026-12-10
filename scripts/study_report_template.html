@@ -8,37 +8,72 @@
 /* Layout: a health-app style summary. Grouped grey background, large title, white rounded cards
    with a tinted category label on top and big rounded numbers with small units. A translucent
    tab bar at the bottom switches views (#overview, #subjects, #sessions). Phone first, 2 columns on desktop. */
+/* Themes. Every colour is written once, as  var(--L, light value) var(--D, dark value).  Exactly one of
+   --L / --D is "off" (unset, so its fallback is used) and the other is a single space (so it gives nothing).
+   The two short rules after :root flip them: one for a dark system while the viewer has not chosen (Auto),
+   one for the viewer's explicit Dark. data-theme is set on <html> by the script (light | dark | absent = Auto). */
 :root{
-  --bg:#f2f2f7; --card:#ffffff; --ink:#000000; --ink2:#3c3c4399; --ink3:#3c3c434d; --sep:#3c3c4329; --fill:#7878801f;
-  --green:#34c759; --orange:#ff9500; --red:#ff3b30; --blue:#007aff; --purple:#af52de; --teal:#30b0c7;
-  --bar-bg:#f9f9f9cc;
+  --L:initial; --D: ;
+  color-scheme:light;
+  --bg:var(--L,#f2f2f7) var(--D,#000000); --card:var(--L,#ffffff) var(--D,#1c1c1e); --ink:var(--L,#000000) var(--D,#ffffff);
+  /* --ink2 is the secondary text colour: at least 4.5:1 on the card and on the page background, both themes.
+     --ink3 is for hairlines and shapes only, never for text. */
+  --ink2:var(--L,#3c3c43c7) var(--D,#ebebf599); --ink3:var(--L,#3c3c434d) var(--D,#ebebf54d);
+  --sep:var(--L,#3c3c4329) var(--D,#54545899); --fill:var(--L,#7878801f) var(--D,#7878805c);
+  --green:var(--L,#34c759) var(--D,#30d158); --orange:var(--L,#ff9500) var(--D,#ff9f0a); --red:var(--L,#ff3b30) var(--D,#ff453a);
+  --blue:var(--L,#007aff) var(--D,#0a84ff); --purple:var(--L,#af52de) var(--D,#bf5af2); --teal:var(--L,#30b0c7) var(--D,#40c8e0);
+  /* a tint used as TEXT is mixed towards --tx by --txa, which brings every tint to 4.5:1 or better;
+     --accent is the blue behind white text (pressed chip): 5.6:1 light, 4.8:1 dark */
+  --tx:var(--L,#000000) var(--D,#ffffff); --txa:var(--L,40%) var(--D,22%);
+  --accent:var(--L,#0064d2) var(--D,#0a70e0); --seg-on:var(--L,#ffffff) var(--D,#636366);
+  --bar-bg:var(--L,#f9f9f9cc) var(--D,#1e1e1ecc);
   /* glass cards: translucent fill, blurred backdrop, a thin bright rim */
-  --glass:#ffffff8c; --glass-edge:#ffffffb3; --glass-hi:#ffffffcc; --glass-shadow:0 8px 28px #1f26591a;
-  --blob1:#5aa9ff73; --blob2:#34c7594d; --blob3:#af52de4d; --blob4:#ff9f0a33;
+  --glass:var(--L,#ffffff8c) var(--D,#2c2c2e73); --glass-edge:var(--L,#ffffffb3) var(--D,#ffffff1f); --glass-hi:var(--L,#ffffffcc) var(--D,#ffffff26);
+  --glass-shadow:var(--L,0 8px 28px #1f26591a) var(--D,0 10px 30px #00000066);
+  --blob1:var(--L,#5aa9ff73) var(--D,#0a84ff80); --blob2:var(--L,#34c7594d) var(--D,#30d15838);
+  --blob3:var(--L,#af52de4d) var(--D,#bf5af266); --blob4:var(--L,#ff9f0a33) var(--D,#ff9f0a26);
   /* categories: validated 4-slot palette (CVD ΔE ≥ 8.4); always shown with an icon and a label */
-  --academic:#2a78d6; --health:#1baf7a; --soul:#eda100; --personal:#e87ba4;
-  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4; --s6:#008300; --s7:#6250d6; --s8:#e34948;
+  --academic:var(--L,#2a78d6) var(--D,#3987e5); --health:var(--L,#1baf7a) var(--D,#199e70);
+  --soul:var(--L,#eda100) var(--D,#c98500); --personal:var(--L,#e87ba4) var(--D,#d55181);
+  --s1:var(--L,#2a78d6) var(--D,#3987e5); --s2:var(--L,#eb6834) var(--D,#d95926); --s3:var(--L,#1baf7a) var(--D,#199e70); --s4:var(--L,#eda100) var(--D,#c98500);
+  --s5:var(--L,#e87ba4) var(--D,#d55181); --s6:var(--L,#008300) var(--D,#0ca30c); --s7:var(--L,#6250d6) var(--D,#9085e9); --s8:var(--L,#e34948) var(--D,#e66767);
+  /* activity map */
+  --gglow:var(--L,.5) var(--D,.8); --glink:var(--L,.55) var(--D,.6); --gline:var(--L,.13) var(--D,.2);
+  --hubglow:var(--L,#5aa9ff) var(--D,#ffffff); --glabel:var(--L,#ffffffd9) var(--D,#000000b3);
   --text:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;
   --round:ui-rounded,"SF Pro Rounded",-apple-system,system-ui,sans-serif;
-  color-scheme:light;
 }
-@media (prefers-color-scheme:dark){:root{
-  --bg:#000000; --card:#1c1c1e; --ink:#ffffff; --ink2:#ebebf599; --ink3:#ebebf54d; --sep:#54545899; --fill:#7878805c;
-  --green:#30d158; --orange:#ff9f0a; --red:#ff453a; --blue:#0a84ff; --purple:#bf5af2; --teal:#40c8e0;
-  --bar-bg:#1e1e1ecc;
-  --glass:#2c2c2e73; --glass-edge:#ffffff1f; --glass-hi:#ffffff26; --glass-shadow:0 10px 30px #00000066;
-  --blob1:#0a84ff80; --blob2:#30d15838; --blob3:#bf5af266; --blob4:#ff9f0a26;
-  --academic:#3987e5; --health:#199e70; --soul:#c98500; --personal:#d55181;
-  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#0ca30c; --s7:#9085e9; --s8:#e66767;
-  color-scheme:dark}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--L: ;--D:initial;color-scheme:dark}}
+:root[data-theme="dark"]{--L: ;--D:initial;color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.35 var(--text);-webkit-font-smoothing:antialiased;letter-spacing:-.01em}
 .wrap{max-width:820px;margin:0 auto;
   padding:calc(18px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(110px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
-.date{font:600 13px var(--text);color:var(--ink2);text-transform:uppercase;letter-spacing:.02em}
-h1{font:700 34px/1.15 var(--text);letter-spacing:.01em;margin:2px 0 18px}
+.date{font:600 13px var(--text);color:var(--ink2);text-transform:uppercase;letter-spacing:.02em;
+  display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 12px}
+.upd{font-weight:500;text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}
+.titlerow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 18px}
+h1{font:700 34px/1.15 var(--text);letter-spacing:.01em;margin:2px 0 18px;min-width:0;overflow-wrap:anywhere}
+.titlerow h1{margin:0}
+/* theme switch: three small icon buttons (Auto, Light, Dark), quiet, top right, away from the view tabs */
+.theme{display:flex;flex:none;gap:2px;padding:2px;border-radius:99px;background:var(--fill)}
+.theme button{width:32px;height:28px;border:0;border-radius:99px;background:transparent;color:var(--ink2);cursor:pointer;
+  display:grid;place-items:center;padding:0;-webkit-tap-highlight-color:transparent}
+.theme svg{width:15px;height:15px;fill:currentColor}
+/* style switch (Kaizen | Notion) sits with the theme switch; on a narrow screen the pair drops under the title */
+.titlerow{flex-wrap:wrap}
+.tools{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;margin-left:auto}
+.styles{display:flex;flex:none;gap:2px;padding:2px;border-radius:99px;background:var(--fill)}
+.styles button{height:28px;padding:0 11px;border:0;border-radius:99px;background:transparent;color:var(--ink2);font:600 13px var(--text);
+  cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background-color .15s ease-out,color .15s ease-out}
+.styles button[aria-pressed="true"]{background:var(--seg-on);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+@media (hover:hover){.styles button:not([aria-pressed="true"]):hover{color:var(--ink)}}
+@media (pointer:coarse){.styles button{height:32px}}
+.theme button[aria-pressed="true"]{background:var(--seg-on);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+/* text for screen readers only */
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 h2{font:700 22px/1.2 var(--text);margin:26px 0 10px;letter-spacing:.01em}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .grid>*,section>*{min-width:0}
@@ -53,12 +88,17 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   border:1px solid var(--glass-edge);box-shadow:inset 0 1px 0 var(--glass-hi),var(--glass-shadow)}
 .card.tap{cursor:default}
 .chead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
-.cat{display:flex;align-items:center;gap:6px;font:600 15px var(--text);color:var(--t)}
+.cat{display:flex;align-items:center;gap:6px;min-width:0;font:600 15px var(--text);color:color-mix(in srgb,var(--t),var(--tx) var(--txa))}
 .cat svg{width:17px;height:17px;fill:var(--t)}
 .when{font-size:15px;color:var(--ink2);display:flex;align-items:center;gap:6px;white-space:nowrap}
-.when::after{content:"";width:7px;height:7px;border-right:2px solid var(--ink3);border-top:2px solid var(--ink3);transform:rotate(45deg)}
+/* this-week-against-last-week pill: an arrow and a number, the colour only repeats what they say */
+.delta{display:inline-flex;align-items:center;gap:3px;padding:2px 8px 2px 6px;border-radius:99px;background:var(--fill);
+  font:600 13px var(--text);font-variant-numeric:tabular-nums;color:var(--ink2);white-space:nowrap}
+.delta svg{width:11px;height:11px;fill:currentColor;flex:none}
+.delta.up{color:color-mix(in srgb,var(--green),var(--tx) var(--txa))}
+.delta.down{color:color-mix(in srgb,var(--orange),var(--tx) var(--txa))}
 .cbody{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
-.big{font:600 30px/1.05 var(--round);font-variant-numeric:tabular-nums;letter-spacing:0}
+.big{font:600 30px/1.05 var(--round);letter-spacing:0}
 .big small{font:600 17px var(--round);color:var(--ink2);margin:0 4px 0 2px}
 .sub{font-size:15px;color:var(--ink2);margin-top:3px}
 .mini{width:92px;height:40px;flex:none}
@@ -70,7 +110,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .ring .prog{transition:stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1)}
 .rlegend{display:grid;gap:7px;flex:1;min-width:0}
 .rl{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:8px;row-gap:0}
-.rl .lab{font:600 15px var(--text);color:var(--c);display:flex;align-items:center;gap:6px}
+.rl .lab{font:600 15px var(--text);color:color-mix(in srgb,var(--c),var(--tx) var(--txa));display:flex;align-items:center;gap:6px}
 .rl .lab svg{width:15px;height:15px;fill:var(--c)}
 .rl .val{font:600 17px var(--round);font-variant-numeric:tabular-nums;white-space:nowrap}
 .rl .val small{font-size:13px;color:var(--ink2);margin-left:2px}
@@ -90,7 +130,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .heatwrap::-webkit-scrollbar{display:none}
 .heat{display:grid;grid-template-columns:14px repeat(var(--w),minmax(13px,1fr));gap:3px;min-width:calc(17px + var(--w) * 16px)}
 .heat .mon{font-size:11px;line-height:16px;color:var(--ink2);white-space:nowrap;width:0;overflow:visible}
-.heat .dl{font-size:10px;color:var(--ink3);display:grid;align-items:center}
+.heat .dl{font-size:10px;color:var(--ink2);display:grid;align-items:center}
 .heat .c{aspect-ratio:1;border-radius:22%;background:var(--fill);display:grid;place-items:center}
 .heat .c.on,.hkey i.on{background:color-mix(in oklab,var(--green) var(--a),var(--card))}
 .heat .c.all,.hkey i.all{background:var(--green)}
@@ -115,7 +155,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .heat .c.now{outline:2px solid var(--ink);outline-offset:1px}
 .hkey{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--ink2);margin-top:12px;justify-content:flex-end;flex-wrap:wrap}
 .hkey i{width:12px;height:12px;border-radius:3px;display:inline-block;background:var(--fill)}
-.hstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;border-top:.5px solid var(--sep);padding-top:10px;font-size:12.5px;color:var(--ink2)}
+.hstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px;border-top:.5px solid var(--sep);padding-top:10px;font-size:13px;color:var(--ink2)}
 .hstats b{display:block;font:600 20px/1.15 var(--round);color:var(--ink);font-variant-numeric:tabular-nums}
 .today{display:grid;gap:10px}
 .today .hl{margin:0}
@@ -133,8 +173,8 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .hstat circle{fill:none;stroke-width:4;stroke-linecap:round}
 .hstat .tick{width:18px;height:18px;fill:#fff;position:relative}
 .week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
-.week .wd{font:600 11px var(--text);color:var(--ink3);text-transform:uppercase;letter-spacing:.02em}
-.week .wd.now{color:var(--c)}
+.week .wd{font:600 11px var(--text);color:var(--ink2);text-transform:uppercase;letter-spacing:.02em}
+.week .wd.now{color:color-mix(in srgb,var(--c),var(--tx) var(--txa));font-weight:700}
 .week .dot{width:30px;height:30px;margin:5px auto 4px;border-radius:50%;background:var(--fill);display:grid;place-items:center}
 .week .dot.s1{background:color-mix(in srgb,var(--c) 40%,transparent)}
 .week .dot.s2{background:var(--c)}
@@ -142,11 +182,11 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .week .dot.future{background:transparent;border:1.5px dashed var(--sep)}
 .week .dot svg{width:13px;height:13px;fill:#fff}
 .week .amt{font:600 12px var(--round);font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
-.week .amt.zero{color:var(--ink3);font-weight:500}
+.week .amt.zero{color:var(--ink2);font-weight:500}
 .opts{display:flex;flex-wrap:wrap;gap:6px}
-.opt{display:inline-flex;align-items:center;gap:4px;font:600 12.5px var(--text);padding:5px 10px;border-radius:99px;
-  border:1px solid color-mix(in srgb,var(--c) 55%,transparent);color:var(--ink2)}
-.opt.on{background:var(--c);border-color:var(--c);color:#fff}
+.opt{display:inline-flex;align-items:center;gap:4px;font:600 13px var(--text);padding:5px 10px;border-radius:99px;
+  border:1px solid var(--sep);color:var(--ink2)}
+.opt.on{background:color-mix(in srgb,var(--c) 24%,transparent);border-color:var(--c);color:var(--ink)}
 .opt svg{width:10px;height:10px;fill:currentColor}
 /* A habit alone on its row (the only one in its category, or the odd one out) spans both columns
    and shows last week next to this week. On a phone the grid is one column, so last week is hidden. */
@@ -158,7 +198,7 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .wlab b{font-weight:600;color:var(--ink);margin-left:4px;text-transform:none;letter-spacing:0;font-variant-numeric:tabular-nums}
 .week.past .dot{opacity:.85}
 @media (max-width:640px){.weeks{grid-template-columns:1fr}.weeks>.lastwk{display:none}.weeks>div+div{border-left:0;padding-left:0}}
-.hfoot{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;border-top:.5px solid var(--sep);padding-top:10px;font-size:12.5px;color:var(--ink2)}
+.hfoot{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;border-top:.5px solid var(--sep);padding-top:10px;font-size:13px;color:var(--ink2)}
 .hfoot b{display:block;font:600 18px/1.15 var(--round);color:var(--ink);font-variant-numeric:tabular-nums}
 .gh{display:flex;align-items:center;gap:8px}
 .gh .n{font:500 15px var(--text);color:var(--ink2);margin-left:auto}
@@ -177,16 +217,15 @@ svg.chart{display:block;width:100%;height:auto;margin-top:12px;overflow:visible}
 svg.chart text{fill:var(--ink2);font:12px var(--text);font-variant-numeric:tabular-nums}
 .hit{fill:transparent}
 /* subjects */
-.subj .cat{color:var(--c)}
+.subj .cat{color:color-mix(in srgb,var(--c),var(--tx) var(--txa))}
+.subj .cat{overflow-wrap:anywhere}
 .subj .cat i{width:22px;height:22px;border-radius:6px;background:var(--c);display:grid;place-items:center;color:#fff;font:700 12px var(--round);font-style:normal}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);margin-top:12px;border-top:.5px solid var(--sep);padding-top:10px}
 .stats div{display:grid;gap:1px}
 .stats b{font:600 18px var(--round);font-variant-numeric:tabular-nums}
-.stats span{font-size:12.5px;color:var(--ink2)}
+.stats span{font-size:13px;color:var(--ink2)}
 /* activity map: an Obsidian-style graph. The owner in the middle, a node per category, a node per
    activity. Glow is a radial-gradient halo behind each node (no SVG filter, so moving nodes stay cheap). */
-:root{--gglow:.5;--glink:.55;--gline:.13;--hubglow:#5aa9ff;--glabel:#ffffffd9}
-@media (prefers-color-scheme:dark){:root{--gglow:.8;--glink:.6;--gline:.2;--hubglow:#ffffff;--glabel:#000000b3}}
 .graphcard{margin-bottom:4px}
 svg.graph{display:block;width:100%;height:auto;overflow:visible;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;transition:opacity .5s ease-out}
 svg.graph.pre{opacity:0;transition:none}
@@ -210,6 +249,10 @@ svg.graph.pre{opacity:0;transition:none}
 .graph .focus{fill:none;stroke:var(--blue);stroke-width:2;opacity:0}
 .graph .gnode:focus-visible .focus{opacity:1}
 .graph .gedge{transition:opacity .2s}
+.graph .gsparks{pointer-events:none}
+.graph .gsparks g{filter:drop-shadow(0 0 4px var(--c))}
+.graph .sbit{stroke:var(--L,var(--c)) var(--D,color-mix(in srgb,var(--c),#fff 60%));stroke-width:2.1;stroke-linecap:round}
+.graph .sring{fill:none;stroke:var(--L,var(--c)) var(--D,color-mix(in srgb,var(--c),#fff 35%));stroke-width:2}
 .graph .gedge line{stroke:var(--c);stroke-linecap:round}
 .graph .g1{stroke-width:1.1;opacity:var(--glink)}
 .graph .g2{stroke-width:5;opacity:var(--gline)}
@@ -231,20 +274,32 @@ svg.graph.pre{opacity:0;transition:none}
 .gbtn{display:inline-flex;align-items:center;gap:5px;min-height:32px;min-width:32px;padding:0 13px 0 10px;border:0;border-radius:99px;
   background:var(--fill);color:var(--ink);font:600 13px var(--text);cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent;transition:transform .15s ease-out}
 .gbtn svg{width:14px;height:14px;fill:currentColor;flex:none}
+select.gsel{flex:none;appearance:none;-webkit-appearance:none;padding:0 26px 0 12px;font-weight:500;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+  background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
 .gbtn:active{transform:scale(.95)}
-.gbtn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-@media (max-width:380px){.gcount{display:none}}
+@media (max-width:520px){.gcount{display:none}}
 @media (prefers-reduced-motion:reduce){svg.graph,.graph .gnode,.graph .gb,.graph .halo,.graph .gedge,.graph text{transition:none}.graph .gnode.me .gb,.graph .gnode.off .gb{transform:none}.gbtn{transition:none}
   .graph.playing .gnode,.graph.playing .gedge,.graph.playing text{transition:opacity .3s}}
 /* sessions */
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--fill);border-radius:9px;padding:2px;gap:2px;margin-bottom:10px}
-.seg button{font:500 13px var(--text);border:0;background:transparent;color:var(--ink);padding:6px 4px;border-radius:7px;cursor:pointer}
-.seg button[aria-pressed="true"]{background:var(--card);box-shadow:0 3px 8px rgba(0,0,0,.12),0 1px 1px rgba(0,0,0,.04);font-weight:600}
-.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px;margin-bottom:6px}
-.chip{font:500 14px var(--text);border:0;background:var(--card);color:var(--ink);padding:7px 12px;border-radius:99px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.seg button{font:500 13px var(--text);border:0;background:transparent;color:var(--ink);padding:6px 4px;min-height:32px;border-radius:7px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--seg-on);box-shadow:0 3px 8px rgba(0,0,0,.12),0 1px 1px rgba(0,0,0,.04);font-weight:600}
+/* chips: one swipeable row on a phone; on a wider screen (a mouse cannot swipe) they wrap instead */
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:3px;margin:0 -3px 4px}
+.chips::-webkit-scrollbar{display:none}
+@media (min-width:641px){.chips{flex-wrap:wrap;overflow:visible}.chips.clip{max-height:78px;overflow:hidden}}
+.linkbtn{border:0;background:transparent;color:var(--ink2);font:500 13px var(--text);padding:4px 8px;margin:0 0 2px 4px;border-radius:8px;cursor:pointer}
+.linkbtn:hover{color:var(--ink)}
+.chip{font:500 14px var(--text);border:0;background:var(--card);color:var(--ink);padding:7px 12px;min-height:32px;border-radius:99px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;flex:none}
 .chip i{width:8px;height:8px;border-radius:50%;background:var(--c)}
-.chip[aria-pressed="true"]{background:var(--blue);color:#fff}
+.chip[aria-pressed="true"]{background:var(--accent);color:#fff}
 .chip[aria-pressed="true"] i{background:#fff}
+/* what the filters add up to, and the "show more" row under the list */
+.sbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;margin:8px 16px 0;font-size:14px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.sbar b{color:var(--ink);font-weight:600}
+.more{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;margin-top:16px;font-size:14px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.gbtn.plain{padding:0 14px}
 .ghead{font:600 13px var(--text);color:var(--ink2);text-transform:uppercase;letter-spacing:.02em;margin:20px 16px 6px}
 .list{background:var(--glass);border-radius:16px;overflow:hidden;backdrop-filter:blur(22px) saturate(1.6);-webkit-backdrop-filter:blur(22px) saturate(1.6);
   border:1px solid var(--glass-edge);box-shadow:inset 0 1px 0 var(--glass-hi),var(--glass-shadow)}
@@ -252,27 +307,54 @@ svg.graph.pre{opacity:0;transition:none}
 .li+.li::before{content:"";position:absolute;top:0;left:50px;right:0;border-top:.5px solid var(--sep)}
 .li .ic{width:24px;height:24px;border-radius:6px;background:var(--c);display:grid;place-items:center;color:#fff;font:700 12px var(--round)}
 .li .t{font-size:17px;overflow-wrap:anywhere}
-.li .d{font-size:14px;color:var(--ink2)}
+.li .d{font-size:14px;color:var(--ink2);display:flex;flex-wrap:wrap;overflow:hidden}
+/* the detail line breaks only between its parts, never inside "planned 25 min". Each part carries its dot
+   just left of itself; on a part that starts a line the dot falls outside the box and is clipped away */
+.li .d span{white-space:nowrap;position:relative;margin-right:.95em}
+.li .d span::before{content:"\00b7";position:absolute;left:-.62em}
 .li .r{text-align:right}
 .li .v{font:600 17px var(--round);font-variant-numeric:tabular-nums}
 .li .v small{font-size:13px;color:var(--ink2);margin-left:2px}
-.res{font-size:13px}.res.done{color:var(--green)}.res.stop{color:var(--orange)}.res.tap{color:var(--ink2)}
-.empty{color:var(--ink2);text-align:center;padding:24px 0;font-size:15px}
+.res{font-size:13px;font-weight:500}.res.done{color:color-mix(in srgb,var(--green),var(--tx) var(--txa))}.res.stop{color:color-mix(in srgb,var(--orange),var(--tx) var(--txa))}.res.tap{color:var(--ink2)}
+/* empty state: an icon, what is missing, and what to do about it */
+.empty{color:var(--ink2);text-align:center;padding:30px 16px;font-size:15px;display:grid;justify-items:center;gap:4px;margin:0}
+.empty svg{width:30px;height:30px;fill:var(--ink3);margin-bottom:6px}
+.empty b{color:var(--ink);font:600 17px var(--text)}
+.empty .gbtn{margin-top:10px}
 .foot{font-size:13px;color:var(--ink2);margin:14px 16px 0}
 /* the motto on top of Habits: compounding, 1.01^365 = 37.8 */
-.quote{margin:0 0 12px;padding:14px 16px}
+.quote{margin:0 0 12px;padding:14px 16px;display:flex;align-items:flex-start;gap:12px}
+.quote blockquote{margin:0;flex:1;min-width:0;transition:opacity .2s ease-out}
+.quote.busy blockquote{opacity:.45}
+.quote.busy .gbtn svg{animation:qspin .9s linear infinite}
+@keyframes qspin{to{transform:rotate(360deg)}}
+@media (max-width:520px){.quote .gbtn{padding:0 9px}.quote .gbtn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+@media (prefers-reduced-motion:reduce){.quote blockquote{transition:none}.quote.busy .gbtn svg{animation:none}}
 .quote p{margin:0;font:600 18px/1.35 var(--text);color:var(--ink)}
-.quote p em{font-style:normal;color:var(--green)}
-.quote small{display:block;margin-top:4px;font-size:12.5px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.quote p em{font-style:normal;color:color-mix(in srgb,var(--green),var(--tx) var(--txa))}
+.quote small{display:block;margin-top:4px;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
 /* tab bar */
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:10;background:var(--bar-bg);
   backdrop-filter:saturate(1.8) blur(20px);-webkit-backdrop-filter:saturate(1.8) blur(20px);border-top:.5px solid var(--sep);
   padding:6px max(16px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 .tabbar nav{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}
-.tabbar a{display:grid;justify-items:center;gap:2px;font:500 10.5px var(--text);color:var(--ink2);text-decoration:none;padding:4px 0;border-radius:8px}
+.tabbar a{display:grid;justify-items:center;gap:2px;font:500 11px var(--text);color:var(--ink2);text-decoration:none;padding:4px 0;border-radius:8px}
 .tabbar svg{width:26px;height:26px;fill:currentColor}
-.tabbar a[aria-current="page"]{color:var(--blue)}
-.tabbar a:focus-visible,.chip:focus-visible,.seg button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.tabbar a[aria-current="page"]{color:color-mix(in srgb,var(--blue),var(--tx) var(--txa));font-weight:600}
+/* one focus ring for everything that takes the keyboard */
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.graph .gnode:focus-visible{outline:none}
+/* small, quick feedback on hover and press; none of it under reduced motion */
+.chip,.seg button,.theme button,.tabbar a{transition:transform .15s ease-out,background-color .15s ease-out,color .15s ease-out}
+.chip:active,.seg button:active,.theme button:active{transform:scale(.96)}
+@media (hover:hover){
+  .chip:not([aria-pressed="true"]):hover{background:color-mix(in srgb,var(--card) 82%,var(--ink))}
+  .seg button:not([aria-pressed="true"]):hover,.theme button:not([aria-pressed="true"]):hover,.gbtn:hover{background:color-mix(in srgb,var(--fill) 60%,var(--ink3))}
+  .theme button:not([aria-pressed="true"]):hover{color:var(--ink)}
+  .tabbar a:not([aria-current]):hover{color:var(--ink)}
+}
+/* a finger needs a little more to aim at */
+@media (pointer:coarse){.seg button,.chip{min-height:36px}.theme button{width:36px;height:32px}}
 .tip{position:fixed;pointer-events:none;background:var(--glass);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);color:var(--ink);border-radius:10px;padding:8px 11px;font-size:13px;
   box-shadow:0 10px 30px rgba(0,0,0,.18),0 0 0 .5px var(--sep);opacity:0;transition:opacity .1s;z-index:20;min-width:150px}
 .tip b{display:block;margin-bottom:3px}.tip .row{display:flex;justify-content:space-between;gap:14px;color:var(--ink2)}
@@ -281,32 +363,146 @@ section{animation:fade .25s ease-out}
 @keyframes fade{from{opacity:.5}to{opacity:1}}
 @media (max-width:640px){.grid{grid-template-columns:1fr}.ring{width:112px;height:112px}.ringcard{gap:16px}}
 @media (max-width:360px){.ringcard{flex-direction:column;align-items:stretch}.ring{align-self:center}}
-@media (prefers-reduced-motion:reduce){section{animation:none}.ring .prog{transition:none!important}}
+@media (prefers-reduced-motion:reduce){section{animation:none}.ring .prog{transition:none!important}
+  .chip,.seg button,.theme button,.tabbar a,.tip{transition:none}.chip:active,.seg button:active,.theme button:active,.gbtn:active{transform:none}}
+
+/* ===== Style: Notion. The same page drawn the way a tidy Notion workspace looks: a cover and a page icon,
+   a plain white (or near-black) page, warm grey text, hairline borders in place of glass, small corner radii,
+   a callout for the quote, muted tag colours, and the views as a slim bar on top. Only colours, type and
+   shapes change: every number, chart and control is the same one. Chosen by the viewer (data-style on <html>). */
+:root[data-style="notion"]{
+  --bg:var(--L,#ffffff) var(--D,#191919); --card:var(--L,#ffffff) var(--D,#202020); --ink:var(--L,#37352f) var(--D,#d4d4d4);
+  --ink2:var(--L,#37352fa6) var(--D,#ffffff80); --ink3:var(--L,#37352f47) var(--D,#ffffff47);
+  --sep:var(--L,#37352f24) var(--D,#ffffff21); --fill:var(--L,#37352f0f) var(--D,#ffffff12);
+  --green:var(--L,#448361) var(--D,#529e72); --orange:var(--L,#d9730d) var(--D,#c77d48); --red:var(--L,#d44c47) var(--D,#df5452);
+  --blue:var(--L,#337ea9) var(--D,#5e9fd0); --purple:var(--L,#9065b0) var(--D,#9d68d3); --teal:var(--L,#337ea9) var(--D,#5e9fd0);
+  --tx:var(--L,#37352f) var(--D,#ffffff); --txa:var(--L,28%) var(--D,18%);
+  --accent:var(--L,#2071c7) var(--D,#2a78c9); --seg-on:var(--L,#ffffff) var(--D,#373737);
+  --bar-bg:var(--L,#ffffff) var(--D,#191919);
+  --glass:var(--card); --glass-edge:var(--sep); --glass-hi:transparent; --glass-shadow:0 0 #0000;
+  --blob1:transparent; --blob2:transparent; --blob3:transparent; --blob4:transparent;
+  --academic:var(--L,#337ea9) var(--D,#5e9fd0); --health:var(--L,#448361) var(--D,#529e72);
+  --soul:var(--L,#cb912f) var(--D,#ca9849); --personal:var(--L,#c14c8a) var(--D,#d15796);
+  --s1:var(--L,#337ea9) var(--D,#5e9fd0); --s2:var(--L,#d9730d) var(--D,#c77d48); --s3:var(--L,#448361) var(--D,#529e72); --s4:var(--L,#cb912f) var(--D,#ca9849);
+  --s5:var(--L,#c14c8a) var(--D,#d15796); --s6:var(--L,#9f6b53) var(--D,#ba856f); --s7:var(--L,#9065b0) var(--D,#9d68d3); --s8:var(--L,#d44c47) var(--D,#df5452);
+  --gglow:var(--L,.16) var(--D,.3); --hubglow:var(--L,#37352f) var(--D,#ffffff); --glabel:var(--L,#ffffffe6) var(--D,#191919d9);
+  --text:ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI Variable Display","Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";
+  --round:var(--text);
+  --callout:var(--L,#f1f1ef) var(--D,#252525);
+  --cover:var(--L,linear-gradient(115deg,#f3e3d3,#ece4d8 32%,#dbe7dd 66%,#d7e4ef)) var(--D,linear-gradient(115deg,#3b2f26,#302d29 32%,#27332c 66%,#23313c));
+  --lift:var(--L,0 1px 2px #0f0f0f0a) var(--D,0 0 #0000);
+  overflow-x:clip}
+:root[data-style="notion"] body{font-size:16px;line-height:1.5;letter-spacing:0}
+:root[data-style="notion"] body::before{display:none}
+:root[data-style="notion"] .wrap{max-width:900px;padding-top:calc(45px + env(safe-area-inset-top,0px));padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
+/* the page head: a cover across the window, the page icon half over it, then the title */
+:root[data-style="notion"] header{position:relative;padding-top:212px}
+:root[data-style="notion"] header::before{content:"";position:absolute;top:0;left:calc(50% - 50vw);width:100vw;height:168px;background:var(--cover)}
+:root[data-style="notion"] header::after{content:"\1F331";position:absolute;top:122px;left:-2px;font-size:74px;line-height:1}
+:root[data-style="notion"] .date{text-transform:none;letter-spacing:0;font-weight:400;font-size:14px}
+:root[data-style="notion"] h1{font:700 40px/1.2 var(--text);letter-spacing:-.01em}
+:root[data-style="notion"] .titlerow{margin:4px 0 22px}
+:root[data-style="notion"] h2{font:600 24px/1.3 var(--text);letter-spacing:0;margin:34px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--sep)}
+:root[data-style="notion"] :is(.card,.list){background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none;border:1px solid var(--sep);border-radius:8px;box-shadow:var(--lift)}
+/* the quote is a callout block */
+:root[data-style="notion"] .quote{background:var(--callout);-webkit-backdrop-filter:none;backdrop-filter:none;border:0;border-radius:6px;box-shadow:none;padding:16px 16px 16px 14px;gap:10px}
+:root[data-style="notion"] .quote::before{content:"\1F4A1";font-size:20px;line-height:1.35;flex:none}
+:root[data-style="notion"] .quote p{font-weight:500;font-size:16px;line-height:1.5}
+:root[data-style="notion"] .quote p em{color:inherit;font-weight:700}
+:root[data-style="notion"] .heatwrap{background:transparent;border-radius:6px}
+:root[data-style="notion"] .heat .c{border-radius:2px}
+:root[data-style="notion"] .heat .c,:root[data-style="notion"] .heat .c::after{animation:none}
+:root[data-style="notion"] .heat .c:hover{animation:none;transform:none;filter:none;box-shadow:0 0 0 2px var(--ink2)}
+:root[data-style="notion"] .cat,:root[data-style="notion"] .subj .cat{color:var(--ink)}
+:root[data-style="notion"] .big{font:700 30px/1.1 var(--text)}
+:root[data-style="notion"] .big small{font:500 16px var(--text)}
+:root[data-style="notion"] .hl{font-size:18px}
+/* controls: flat, small corners, a hairline in place of a filled pill */
+:root[data-style="notion"] :is(.chip,.gbtn,.delta,.opt,.linkbtn){border-radius:5px}
+:root[data-style="notion"] :is(.theme,.seg,.styles){border-radius:6px}
+:root[data-style="notion"] :is(.theme,.seg,.styles) button{border-radius:4px}
+:root[data-style="notion"] :is(.theme,.seg,.styles) button[aria-pressed="true"]{box-shadow:var(--L,0 0 0 1px #0f0f0f14,0 1px 2px #0f0f0f1a) var(--D,0 0 #0000)}
+:root[data-style="notion"] .chip{background:transparent;box-shadow:inset 0 0 0 1px var(--sep)}
+:root[data-style="notion"] .chip[aria-pressed="true"]{background:var(--accent);box-shadow:none}
+:root[data-style="notion"] .gbtn{background-color:transparent;box-shadow:inset 0 0 0 1px var(--sep);font-weight:500}
+@media (hover:hover){:root[data-style="notion"] .chip:not([aria-pressed="true"]):hover,:root[data-style="notion"] .gbtn:hover{background-color:var(--fill)}}
+/* tags: a soft tint of the colour behind an icon in the colour, like Notion's select tags */
+:root[data-style="notion"] :is(.cico,.li .ic,.subj .cat i){background:color-mix(in srgb,var(--c) 20%,transparent);color:color-mix(in srgb,var(--c),var(--tx) var(--txa));border-radius:4px}
+:root[data-style="notion"] .hhead .cico{border-radius:6px}
+:root[data-style="notion"] :is(.cico,.li .ic) svg{fill:color-mix(in srgb,var(--c),var(--tx) var(--txa))}
+/* sessions read as rows of a database */
+:root[data-style="notion"] .li{padding:8px 12px}
+:root[data-style="notion"] .li+.li::before{left:0}
+:root[data-style="notion"] .li .t{font-size:15px;font-weight:500}
+:root[data-style="notion"] .li .v{font:600 15px var(--text)}
+:root[data-style="notion"] .ghead{text-transform:none;letter-spacing:0;font-size:14px;margin:24px 2px 6px}
+:root[data-style="notion"] .sbar{margin:8px 2px 0}
+:root[data-style="notion"] :is(.kicker,.wlab,.week .wd){text-transform:none;letter-spacing:0}
+:root[data-style="notion"] .week .dot{border-radius:6px}
+:root[data-style="notion"] .dots span{border-radius:2px}
+:root[data-style="notion"] .cmp :is(.track,.fillbar){border-radius:3px}
+:root[data-style="notion"] .tip{background:var(--card);-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:6px;
+  box-shadow:var(--L,0 0 0 1px #0f0f0f0d,0 3px 6px #0f0f0f1a,0 9px 24px #0f0f0f33) var(--D,0 0 0 1px #ffffff1f,0 9px 24px #00000080)}
+:root[data-style="notion"] section{animation:none}
+/* the views: a slim bar on top, icon and name side by side, the open one on a grey chip */
+:root[data-style="notion"] .tabbar{top:0;bottom:auto;height:calc(45px + env(safe-area-inset-top,0px));display:flex;align-items:center;-webkit-backdrop-filter:none;backdrop-filter:none;
+  border-top:0;border-bottom:1px solid var(--sep);padding:env(safe-area-inset-top,0px) max(12px,env(safe-area-inset-right,0px)) 0 max(12px,env(safe-area-inset-left,0px))}
+:root[data-style="notion"] .tabbar nav{max-width:none;margin:0;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+:root[data-style="notion"] .tabbar a{display:flex;align-items:center;gap:6px;font:500 14px var(--text);padding:4px 8px;border-radius:5px;white-space:nowrap}
+:root[data-style="notion"] .tabbar svg{width:18px;height:18px}
+:root[data-style="notion"] .tabbar a[aria-current="page"]{color:var(--ink);background:var(--fill);font-weight:500}
+:root[data-style="notion"] #live{top:calc(55px + env(safe-area-inset-top,0px));border-radius:8px}
+@media (max-width:640px){
+  :root[data-style="notion"] header{padding-top:150px}
+  :root[data-style="notion"] header::before{height:116px}
+  :root[data-style="notion"] header::after{top:80px;font-size:58px}
+  :root[data-style="notion"] h1{font-size:32px}
+  :root[data-style="notion"] .tabbar a{padding:4px 6px;font-size:13px;gap:4px}
+  :root[data-style="notion"] .tabbar svg{width:16px;height:16px}}
 </style></head>
 <body>
-<div class="wrap">
-  <div class="date" id="today-date"></div>
-  <h1 id="title">Summary</h1>
+<main class="wrap">
+  <header>
+    <div class="date"><span id="today-date"></span><span class="upd" id="upd" hidden>Updated <span id="gen"></span></span></div>
+    <div class="titlerow">
+      <h1 id="title">Summary</h1>
+      <div class="tools">
+      <div class="styles" id="styles" role="group" aria-label="Style">
+        <button type="button" data-style-set="kaizen" aria-pressed="true" title="Kaizen style: glass cards and colour">Kaizen</button>
+        <button type="button" data-style-set="notion" aria-pressed="false" title="Notion style: a clean page, like a Notion workspace">Notion</button>
+      </div>
+      <div class="theme" id="theme" role="group" aria-label="Theme">
+        <button type="button" data-theme-set="auto" aria-pressed="true" aria-label="Auto: follow this device" title="Auto: follow this device"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16zm0 1.8v12.4a6.2 6.2 0 0 0 0-12.4z"/></svg></button>
+        <button type="button" data-theme-set="light" aria-pressed="false" aria-label="Light" title="Light"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 6a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM9.1 1h1.8v3H9.1zm0 15h1.8v3H9.1zM1 9.1h3v1.8H1zm15 0h3v1.8h-3zM3 4.3 4.3 3l2.1 2.1-1.3 1.3zm10.6 10.6 1.3-1.3L17 15.7 15.7 17zM15.7 3 17 4.3l-2.1 2.1-1.3-1.3zM5.1 13.6l1.3 1.3L4.3 17 3 15.7z"/></svg></button>
+        <button type="button" data-theme-set="dark" aria-pressed="false" aria-label="Dark" title="Dark"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11.6 2.2A8 8 0 1 0 17.8 12 6.5 6.5 0 0 1 11.6 2.2z"/></svg></button>
+      </div>
+      </div>
+    </div>
+  </header>
 
   <section data-view="habits" hidden>
-    <blockquote class="quote">
-      <p>&ldquo;Get <em>1% better</em> every day and in a year you are <em>37 times better</em>.&rdquo;</p>
-      <small>1.01<sup>365</sup> &asymp; 37.8. Small habits, done daily, compound.</small>
-    </blockquote>
-    <div class="card" style="--t:var(--green);margin-bottom:12px">
-      <div class="chead"><span class="cat"><svg viewBox="0 0 20 20"><path d="M2 2h4v4H2zm6 0h4v4H8zm6 0h4v4h-4zM2 8h4v4H2zm6 0h4v4H8zm6 0h4v4h-4zM2 14h4v4H2zm6 0h4v4H8zm6 0h4v4h-4z"/></svg>All habits</span><span class="when" id="heat-range"></span></div>
+    <div class="quote">
+      <blockquote id="quote-box" aria-live="polite">
+        <p id="quote-text">&ldquo;Get <em>1% better</em> every day and in a year you are <em>37 times better</em>.&rdquo;</p>
+        <small id="quote-by">1.01<sup>365</sup> &asymp; 37.8. Small habits, done daily, compound.</small>
+      </blockquote>
+      <button type="button" class="gbtn" id="quote-new" title="Show another quote"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a7 7 0 0 1 6.3 3.9V4h1.7v6h-6V8.3h3A5.3 5.3 0 1 0 15.3 10H17a7 7 0 1 1-7-7z"/></svg><span>New quote</span></button>
+    </div>
+    <div class="card" id="heat-card" style="--t:var(--green);margin-bottom:12px">
+      <div class="chead"><span class="cat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 2h4v4H2zm6 0h4v4H8zm6 0h4v4h-4zM2 8h4v4H2zm6 0h4v4H8zm6 0h4v4h-4zM2 14h4v4H2zm6 0h4v4H8zm6 0h4v4h-4z"/></svg>All habits</span><span class="when" id="heat-range"></span></div>
       <div class="hl" id="heat-text"></div>
       <div class="heatwrap" id="heatwrap"><div class="heat" id="heat" role="img"></div></div>
       <div class="hkey" id="heat-key" aria-hidden="true"></div>
+      <div class="gcap" id="heat-cap"></div>
       <div class="hstats" id="heat-stats"></div>
     </div>
-    <div class="card today" style="--t:var(--green)">
-      <div class="chead"><span class="cat"><svg viewBox="0 0 20 20"><path d="M10 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zm-1.2 12.3L4.9 9.9l1.4-1.4 2.5 2.5 5-5 1.4 1.4-6.4 6.4z"/></svg>Today</span><span class="when" id="h-count"></span></div>
+    <div class="card today" id="h-today" style="--t:var(--green)">
+      <div class="chead"><span class="cat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zm-1.2 12.3L4.9 9.9l1.4-1.4 2.5 2.5 5-5 1.4 1.4-6.4 6.4z"/></svg>Today</span><span class="when" id="h-count"></span></div>
       <div class="hl" id="h-text"></div>
       <div class="dots" id="h-dots"></div>
     </div>
     <div id="h-cards"></div>
-    <p class="foot">This week, Monday to Sunday. A habit alone on its row also shows last week (on a wide screen). A filled dot is a day done (Study: any study that day; Pray: all five prayers); a faint one is a day started but not finished. The number under each dot is that day's time. Check in from the notch.</p>
+    <p class="foot" id="h-foot">This week, Monday to Sunday. A habit alone on its row also shows last week (on a wide screen). A filled dot is a day done (Study: any study that day; Pray: all five prayers); a faint one is a day started but not finished. The number under each dot is that day's time. Check in from the notch.</p>
   </section>
 
   <section data-view="overview" hidden>
@@ -320,19 +516,19 @@ section{animation:fade .25s ease-out}
     <h2>Pinned</h2>
     <div class="grid">
       <div class="card" style="--t:var(--green)">
-        <div class="chead"><span class="cat"><svg viewBox="0 0 20 20"><path d="M10 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zm.9 4.3v4.03l2.9 1.75-.93 1.53-3.77-2.27V5.8h1.8z"/></svg>Focus Time</span><span class="when">Today</span></div>
+        <div class="chead"><span class="cat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zm.9 4.3v4.03l2.9 1.75-.93 1.53-3.77-2.27V5.8h1.8z"/></svg>Focus Time</span><span class="when">Today</span></div>
         <div class="cbody"><div><div class="big" id="c-today"></div><div class="sub">logged today</div></div><svg class="mini" id="m-today" viewBox="0 0 92 40"></svg></div>
       </div>
       <div class="card" style="--t:var(--orange)">
-        <div class="chead"><span class="cat"><svg viewBox="0 0 20 20"><path d="M10.3 1.2c.4 3-1.9 4.3-3.3 6.3-1 1.4-1.5 2.9-1.3 4.6.3 3 2.6 5.4 4.8 5.6-1.3-1-2-2.5-1.6-4.2.3-1.2 1.2-2.2 1.9-3.3.4 1.4 1.5 2.1 2.1 3.2.8 1.6.4 3.4-1 4.4 2.6-.6 4.6-3.1 4.6-6.2 0-4.7-3.6-7.5-6.2-10.4z"/></svg>Streak</span><span class="when" id="w-streak"></span></div>
+        <div class="chead"><span class="cat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10.3 1.2c.4 3-1.9 4.3-3.3 6.3-1 1.4-1.5 2.9-1.3 4.6.3 3 2.6 5.4 4.8 5.6-1.3-1-2-2.5-1.6-4.2.3-1.2 1.2-2.2 1.9-3.3.4 1.4 1.5 2.1 2.1 3.2.8 1.6.4 3.4-1 4.4 2.6-.6 4.6-3.1 4.6-6.2 0-4.7-3.6-7.5-6.2-10.4z"/></svg>Streak</span><span class="when" id="w-streak"></span></div>
         <div class="cbody"><div><div class="big" id="c-streak"></div><div class="sub" id="s-streak"></div></div><svg class="mini" id="m-streak" viewBox="0 0 92 40"></svg></div>
       </div>
       <div class="card" style="--t:var(--red)">
-        <div class="chead"><span class="cat"><svg viewBox="0 0 20 20"><path d="M10 4.6c3.9 0 7 2.7 7 6.4S13.9 18 10 18s-7-3.3-7-7 3.1-6.4 7-6.4zm0-3.1c.6 0 1 .4 1 .9v1.4c1.4-.6 2.9-.6 4 0-1 .9-2.5 1.4-4 1.3H9c-1.5.1-3-.4-4-1.3 1.1-.6 2.6-.6 4 0V2.4c0-.5.4-.9 1-.9z"/></svg>Pomodoros</span><span class="when">All time</span></div>
+        <div class="chead"><span class="cat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.6c3.9 0 7 2.7 7 6.4S13.9 18 10 18s-7-3.3-7-7 3.1-6.4 7-6.4zm0-3.1c.6 0 1 .4 1 .9v1.4c1.4-.6 2.9-.6 4 0-1 .9-2.5 1.4-4 1.3H9c-1.5.1-3-.4-4-1.3 1.1-.6 2.6-.6 4 0V2.4c0-.5.4-.9 1-.9z"/></svg>Pomodoros</span><span class="when">All time</span></div>
         <div class="cbody"><div><div class="big" id="c-done"></div><div class="sub" id="s-done"></div></div></div>
       </div>
       <div class="card" style="--t:var(--blue)">
-        <div class="chead"><span class="cat"><svg viewBox="0 0 20 20"><path d="M5 2h2v2h6V2h2v2h1.5A1.5 1.5 0 0 1 18 5.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 16.5v-11A1.5 1.5 0 0 1 3.5 4H5V2zM4 8v8h12V8H4z"/></svg>Last 7 Days</span><span class="when">Week</span></div>
+        <div class="chead"><span class="cat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 2h2v2h6V2h2v2h1.5A1.5 1.5 0 0 1 18 5.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 16.5v-11A1.5 1.5 0 0 1 3.5 4H5V2zM4 8v8h12V8H4z"/></svg>Last 7 Days</span><span class="when" id="w-week">Week</span></div>
         <div class="cbody"><div><div class="big" id="c-week"></div><div class="sub">logged this week</div></div><svg class="mini" id="m-week" viewBox="0 0 92 40"></svg></div>
       </div>
     </div>
@@ -340,12 +536,12 @@ section{animation:fade .25s ease-out}
     <h2>Highlights</h2>
     <div class="grid">
       <div class="card full" style="--t:var(--blue)">
-        <div class="chead"><span class="cat"><svg viewBox="0 0 20 20"><path d="M2 4h9v3H2zm0 4.5h14v3H2zM2 13h6v3H2z"/></svg>Balance</span><span class="when">Last 7 days</span></div>
+        <div class="chead"><span class="cat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4h9v3H2zm0 4.5h14v3H2zM2 13h6v3H2z"/></svg>Balance</span><span class="when">Last 7 days</span></div>
         <div class="hl" id="bal-text"></div>
         <div class="cmp" id="bal-cmp"></div>
       </div>
       <div class="card full" style="--t:var(--green)">
-        <div class="chead"><span class="cat"><svg viewBox="0 0 20 20"><path d="M3 15h2.5V9H3v6zm5.8 0h2.4V4H8.8v11zm5.7 0H17v-8h-2.5v8z"/></svg>Focus Time</span></div>
+        <div class="chead"><span class="cat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15h2.5V9H3v6zm5.8 0h2.4V4H8.8v11zm5.7 0H17v-8h-2.5v8z"/></svg>Focus Time</span><span class="when" id="hl-delta"></span></div>
         <div class="hl" id="hl-text"></div>
         <div class="cmp" id="hl-cmp"></div>
       </div>
@@ -356,18 +552,18 @@ section{animation:fade .25s ease-out}
         <svg class="chart" id="daily" role="img" aria-label="Minutes per day by category, last 14 days"></svg>
       </div>
       <div class="card full" style="--t:var(--purple)">
-        <div class="chead"><span class="cat"><svg viewBox="0 0 20 20"><path d="M11.6 2.2A8 8 0 1 0 17.8 12 6.5 6.5 0 0 1 11.6 2.2z"/></svg>Study Hours</span><span class="when">All time</span></div>
+        <div class="chead"><span class="cat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11.6 2.2A8 8 0 1 0 17.8 12 6.5 6.5 0 0 1 11.6 2.2z"/></svg>Study Hours</span><span class="when">All time</span></div>
         <div class="kicker">Most focused hour</div>
         <div class="big" id="peak"></div>
         <svg class="chart" id="hours" role="img" aria-label="Focus minutes by the hour a session started"></svg>
       </div>
     </div>
-    <p class="foot">Sessions under 1 minute count as quick taps and are left out of the finish rate. The streak counts days in a row with any real session. Updated <span id="gen"></span>.</p>
+    <p class="foot">Sessions under 1 minute count as quick taps and are left out of the finish rate. The streak counts days in a row with any real session.</p>
   </section>
 
   <section data-view="subjects" hidden>
     <div class="card graphcard" id="graph-card" style="--t:var(--purple)" hidden>
-      <div class="chead"><span class="cat"><svg viewBox="0 0 20 20"><path d="M10 7.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6zM4 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm12 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM4 14a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm12 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM5.9 5.2l2.6 2.6-.7.7-2.6-2.6zm8.2 0l.7.7-2.6 2.6-.7-.7zM7.8 11.5l.7.7-2.6 2.6-.7-.7zm4.4 0l2.6 2.6-.7.7-2.6-2.6z"/></svg>Activity map</span><span class="gtools"><span class="gcount" id="graph-n"></span><button type="button" class="gbtn" id="graph-play" aria-label="Play"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4.3v11.4a.8.8 0 0 0 1.2.7l9.3-5.7a.8.8 0 0 0 0-1.4L7.2 3.6A.8.8 0 0 0 6 4.3z"/></svg><span>Play</span></button></span></div>
+      <div class="chead"><span class="cat"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 7.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6zM4 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm12 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM4 14a2 2 0 1 1 0 4 2 2 0 0 1 0-4zm12 0a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM5.9 5.2l2.6 2.6-.7.7-2.6-2.6zm8.2 0l.7.7-2.6 2.6-.7-.7zM7.8 11.5l.7.7-2.6 2.6-.7-.7zm4.4 0l2.6 2.6-.7.7-2.6-2.6z"/></svg>Activity map</span><span class="gtools"><span class="gcount" id="graph-n"></span><select class="gbtn gsel" id="graph-speed" aria-label="Replay speed" title="Replay speed"><option value="2.6">Slow</option><option value="1.6">Gentle</option><option value="1" selected>Normal</option><option value="0.5">Fast</option></select><button type="button" class="gbtn" id="graph-play" aria-label="Play"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 4.3v11.4a.8.8 0 0 0 1.2.7l9.3-5.7a.8.8 0 0 0 0-1.4L7.2 3.6A.8.8 0 0 0 6 4.3z"/></svg><span>Play</span></button></span></div>
       <svg class="graph" id="graph" role="group"></svg>
       <div class="legend" id="graph-legend"></div>
       <div class="gcap">A bigger dot means more time spent. Hover or tap a dot to see how long, drag one to move it.</div>
@@ -379,20 +575,96 @@ section{animation:fade .25s ease-out}
     <div class="seg" id="seg" role="group" aria-label="Result"></div>
     <div class="chips" id="cchips" role="group" aria-label="Category"></div>
     <div class="chips" id="chips" role="group" aria-label="Activity"></div>
+    <button type="button" class="linkbtn" id="chips-all" aria-controls="chips" hidden></button>
+    <div class="sbar" id="s-sum" role="status"></div>
     <div id="groups"></div>
+    <div class="more" id="more"></div>
   </section>
-</div>
+</main>
 
 <div class="tabbar"><nav aria-label="Views">
-  <a href="#habits"><svg viewBox="0 0 28 28"><path d="M14 3.5a10.5 10.5 0 1 0 0 21 10.5 10.5 0 0 0 0-21zm-1.6 14.9-4.6-4.6 1.8-1.8 2.8 2.8 6.1-6.1 1.8 1.8-7.9 7.9z"/></svg>Habits</a>
-  <a href="#overview"><svg viewBox="0 0 28 28"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h5A2.5 2.5 0 0 1 14 6.5v5A2.5 2.5 0 0 1 11.5 14h-5A2.5 2.5 0 0 1 4 11.5v-5zm11.5 9.5H21.5A2.5 2.5 0 0 1 24 18.5v3a2.5 2.5 0 0 1-2.5 2.5h-6a2.5 2.5 0 0 1-2.5-2.5v-3a2.5 2.5 0 0 1 2.5-2.5zM16 4h5.5A2.5 2.5 0 0 1 24 6.5v5.5h-8V4zM4 16h8v8H6.5A2.5 2.5 0 0 1 4 21.5V16z"/></svg>Summary</a>
-  <a href="#subjects"><svg viewBox="0 0 28 28"><path d="M5 5h7v7H5zM16 5h7v7h-7zM5 16h7v7H5zM16 16h7v7h-7z" opacity=".95"/></svg>Activities</a>
-  <a href="#sessions"><svg viewBox="0 0 28 28"><path d="M4 6.5a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0zM9.5 5.5h14.5v2H9.5zM4 14a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0zm5.5-1h14.5v2H9.5zM4 21.5a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0zm5.5-1h14.5v2H9.5z"/></svg>Sessions</a>
+  <a href="#habits"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 3.5a10.5 10.5 0 1 0 0 21 10.5 10.5 0 0 0 0-21zm-1.6 14.9-4.6-4.6 1.8-1.8 2.8 2.8 6.1-6.1 1.8 1.8-7.9 7.9z"/></svg>Habits</a>
+  <a href="#overview"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h5A2.5 2.5 0 0 1 14 6.5v5A2.5 2.5 0 0 1 11.5 14h-5A2.5 2.5 0 0 1 4 11.5v-5zm11.5 9.5H21.5A2.5 2.5 0 0 1 24 18.5v3a2.5 2.5 0 0 1-2.5 2.5h-6a2.5 2.5 0 0 1-2.5-2.5v-3a2.5 2.5 0 0 1 2.5-2.5zM16 4h5.5A2.5 2.5 0 0 1 24 6.5v5.5h-8V4zM4 16h8v8H6.5A2.5 2.5 0 0 1 4 21.5V16z"/></svg>Summary</a>
+  <a href="#subjects"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M5 5h7v7H5zM16 5h7v7h-7zM5 16h7v7H5zM16 16h7v7h-7z" opacity=".95"/></svg>Activities</a>
+  <a href="#sessions"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 6.5a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0zM9.5 5.5h14.5v2H9.5zM4 14a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0zm5.5-1h14.5v2H9.5zM4 21.5a1.5 1.5 0 1 1 3 0 1.5 1.5 0 0 1-3 0zm5.5-1h14.5v2H9.5z"/></svg>Sessions</a>
 </nav></div>
 <div class="tip" id="tip"></div>
 
 <script>
 const D = __DATA__;
+// ---------- Theme: Auto (follow the device), Light or Dark ----------
+// The viewer's own choice, kept in this browser only and sent nowhere. It is the first thing this script does.
+// Storage can be refused (a page opened from disk, private mode): then the choice lasts for this visit.
+{ const root = document.documentElement, KEY = "kaizenotch-report-theme", LOOK = "kaizenotch-report-style";
+  const BARS = {kaizen: {light: "#f2f2f7", dark: "#000000"}, notion: {light: "#ffffff", dark: "#191919"}};
+  const looks = [...document.querySelectorAll("#styles button")];
+  let look = "kaizen";
+  try { if (localStorage.getItem(LOOK) === "notion") look = "notion"; } catch (_) {}
+  const metas = [...document.querySelectorAll('meta[name="theme-color"]')], btns = [...document.querySelectorAll("#theme button")];
+  let choice = "auto";
+  try { const v = localStorage.getItem(KEY); if (v === "light" || v === "dark") choice = v; } catch (_) {}
+  const apply = () => {
+    if (choice === "auto") root.removeAttribute("data-theme"); else root.setAttribute("data-theme", choice);
+    if (look === "notion") root.setAttribute("data-style", "notion"); else root.removeAttribute("data-style");
+    const BAR = BARS[look];
+    looks.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.styleSet === look)));
+    // the browser's own bar: in Auto each tag keeps the colour for its media query, otherwise both carry the chosen one
+    metas.forEach(m => m.setAttribute("content", BAR[choice !== "auto" ? choice : /dark/.test(m.getAttribute("media") || "") ? "dark" : "light"]));
+    btns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.themeSet === choice)));
+  };
+  apply();
+  btns.forEach(b => b.addEventListener("click", () => {
+    choice = b.dataset.themeSet === "light" || b.dataset.themeSet === "dark" ? b.dataset.themeSet : "auto";
+    try { if (choice === "auto") localStorage.removeItem(KEY); else localStorage.setItem(KEY, choice); } catch (_) {}
+    apply(); }));
+  // Style (Kaizen or Notion): the same kind of choice, kept the same way. The activity map measures its
+  // labels in the page's font, so it is told to draw itself again.
+  looks.forEach(b => b.addEventListener("click", () => {
+    look = b.dataset.styleSet === "notion" ? "notion" : "kaizen";
+    try { if (look === "notion") localStorage.setItem(LOOK, look); else localStorage.removeItem(LOOK); } catch (_) {}
+    apply(); window.dispatchEvent(new Event("resize")); })); }
+// ---------- Quote: "New quote" asks a quotes service for another one ----------
+// Nothing is asked until the button is pressed. The answer is text from another site, so it is only ever
+// written with textContent. If the service cannot be reached (no internet, a blocked request, too many
+// asks) the next one comes from the short list kept here, so the button always does something.
+{ const card = document.querySelector(".quote"), text = document.getElementById("quote-text"), by = document.getElementById("quote-by"), btn = document.getElementById("quote-new");
+  const MAX = 170;
+  // Quotes about effort and success only (the service's own labels), short enough for the card
+  const API = "https://api.quotable.kurokeita.dev/api/quotes/random?tags=Inspirational%7CMotivational%7CSuccess&maxLength=" + MAX;
+  const OWN = [
+    ["A journey of a thousand miles begins with a single step.", "Lao Tzu"],
+    ["It does not matter how slowly you go as long as you do not stop.", "Confucius"],
+    ["Little by little, a little becomes a lot.", "Tanzanian proverb"],
+    ["Fall seven times, stand up eight.", "Japanese proverb"],
+    ["The best time to plant a tree was twenty years ago. The second best time is now.", "Proverb"],
+    ["Dripping water hollows out stone, not through force but through persistence.", "Ovid"],
+    ["You do not rise to the level of your goals. You fall to the level of your systems.", "James Clear"],
+    ["Success is the sum of small efforts, repeated day in and day out.", "Robert Collier"],
+    ["Well begun is half done.", "Proverb"],
+    ["The roots of education are bitter, but the fruit is sweet.", "Aristotle"]];
+  let shown = "", busy = false, own = Math.floor(Math.random() * OWN.length);
+  const clean = v => typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "";
+  const show = (q, a) => { shown = q; text.textContent = "\u201c" + q + "\u201d"; by.textContent = a ? "\u2014 " + a : ""; };
+  async function ask() {
+    for (let i = 0; i < 3; i++) {   // a quote too long for the card, or the one already shown, is asked again
+      const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 6000);
+      try {
+        const r = await fetch(API, {signal: stop.signal, cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer"});
+        if (!r.ok) return null;
+        const d = await r.json(), it = d && typeof d.quote === "object" && d.quote ? d.quote : {};
+        const q = clean(it.content), a = clean(it.author && it.author.name).slice(0, 60);
+        if (q && q.length <= MAX && q !== shown) return [q, a];
+      } catch (_) { return null; } finally { clearTimeout(timer); }
+    }
+    return null;
+  }
+  if (btn) btn.addEventListener("click", async () => {
+    if (busy) return;
+    busy = true; card.classList.add("busy"); btn.setAttribute("aria-busy", "true");
+    const got = await ask();
+    if (got) show(got[0], got[1]); else { own = (own + 1) % OWN.length; show(OWN[own][0], OWN[own][1]); }
+    busy = false; card.classList.remove("busy"); btn.removeAttribute("aria-busy");
+  }); }
 // Every name in D was typed by someone (and a shared page shows whatever was uploaded). Before anything
 // is drawn, the characters that could turn text into markup are swapped for look-alikes, everywhere.
 { const LOOK = {"<": "\u2039", ">": "\u203a", '"': "\u201d", "'": "\u2019", "`": "\u2019"};
@@ -441,6 +713,17 @@ function showTip(ev, html) { tip.innerHTML = html; tip.style.opacity = 1;
   tip.style.left = Math.min(ev.clientX + 14, innerWidth - tip.offsetWidth - 8) + "px";
   tip.style.top = Math.min(ev.clientY + 14, innerHeight - tip.offsetHeight - 8) + "px"; }
 const hideTip = () => tip.style.opacity = 0;
+// Hover shows the tooltip, and so does a tap or a click (a phone has no hover). A tap anywhere else, or scrolling, puts it away.
+let tapTip = false;
+const tipOn = (node, html) => { const f = ev => showTip(ev, html());
+  node.addEventListener("mousemove", f); node.addEventListener("mouseleave", hideTip);
+  node.addEventListener("click", ev => { ev.stopPropagation(); f(ev); tapTip = true; }); };
+document.addEventListener("click", () => { tapTip = false; hideTip(); });
+addEventListener("scroll", () => { if (tapTip) { tapTip = false; hideTip(); } }, {passive: true});
+// Empty state: an icon, what is missing, what to do. Only fixed text ever goes in here.
+const emptyBox = (title, hint, extra = "") => `<div class="empty"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 3h13A1.5 1.5 0 0 1 18 4.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 2 15.5v-11A1.5 1.5 0 0 1 3.5 3zm.3 1.8v6.7h3.4l.9 1.8h3.8l.9-1.8h3.4V4.8H3.8z"/></svg><b>${title}</b><span>${hint}</span>${extra}</div>`;
+// A text colour made from a tint (same mix as the stylesheet uses for coloured labels)
+const inkOf = c => `color-mix(in srgb,${c},var(--tx) var(--txa))`;
 const row = (a, b, c) => `<div class="row"><span>${c ? `<span class="sw" style="background:${c}"></span>` : ""}${a}</span><span>${b}</span></div>`;
 // Charts are drawn at the real card width so text stays 12px on a phone
 const chartW = () => Math.max(300, Math.min(760, document.querySelector(".wrap").clientWidth - 64));
@@ -455,14 +738,16 @@ function show() {
     if (a.getAttribute("href") === "#" + v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
   $("title").textContent = VIEWS[v];
+  document.title = `${VIEWS[v]} · Study Report`;
   hideTip(); scrollTo(0, 0);
   const hw = $("heatwrap"); if (hw) hw.scrollLeft = hw.scrollWidth;   // newest weeks in view on a phone (needs the section visible)
+  if (v === "sessions") fitChips();   // measured once the view is on screen
 }
 addEventListener("hashchange", show);
 
 // ---------- Big all-habits grid (on top of Habits) ----------
 (() => {
-  const HT = D.heat; if (!HT) return;
+  const HT = D.heat; if (!HT || !HT.total) { $("heat-card").hidden = true; return; }   // no habits: no grid (the empty state below says so)
   const T = HT.total, weeks = HT.days.length / 7;
   const tick = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.2 14.6 3.8 10.2l1.6-1.6 2.8 2.8 6.4-6.4 1.6 1.6z"/></svg>';
   // One shade per count: 1 habit is light, T-1 is dark, all T is solid green. Every count gets its own shade.
@@ -474,7 +759,7 @@ addEventListener("hashchange", show);
   // Row 1: month names over the first column of each month (the first column too, unless a month starts right after)
   for (let w = 0; w < weeks; w++) { const d = HT.days[w * 7];
     const soon = [1, 2].some(k => HT.days[(w + k) * 7] && HT.days[(w + k) * 7].first);
-    if (d.first || (w === 0 && !soon)) parts.push(`<span class="mon" style="${at(1, w + 2)}">${d.m}</span>`); }
+    if (d.first || (w === 0 && !soon)) parts.push(`<span class="mon" style="${at(1, w + 2)}">${esc(d.m)}</span>`); }
   // Column 1: every weekday letter, Monday on top
   "MTWTFSS".split("").forEach((l, i) => parts.push(`<span class="dl" style="${at(i + 2, 1)}">${l}</span>`));
   // The cells: day i of the list sits in week column i/7, weekday row i%7
@@ -485,12 +770,14 @@ addEventListener("hashchange", show);
   $("heat-key").innerHTML = "None " + Array.from({length: T + 1}, (_, n) => `<i class="${cls(n)}"${sty(n)} title="${n} of ${T}"></i>`).join("") + ` All ${T}`;
   $("heat").setAttribute("aria-label", `Last ${weeks} weeks: ${HT.perfect} days with all ${T} habits done`);
   $("heat-range").textContent = `${weeks} weeks`;
+  const most = Math.max(0, ...HT.days.map(d => +d.n || 0));
   $("heat-text").textContent = HT.streak > 1 ? `${HT.streak} perfect days in a row. Keep it going.`
-    : HT.perfect ? `${HT.perfect} perfect day${HT.perfect === 1 ? "" : "s"} so far: every habit done.` : `Darker green means more habits done. Solid green with a tick: all ${T}. Hover a day for its count.`;
+    : HT.perfect ? `${HT.perfect} perfect day${HT.perfect === 1 ? "" : "s"} so far: every habit done.`
+    : most ? `Best day so far: ${most} of ${T} habits done.` : "No habits checked off yet.";
+  $("heat-cap").textContent = `Darker green means more habits done. Solid green with a tick: all ${T}. Hover or tap a day for its count.`;
   $("heat-stats").innerHTML = `<span><b>${HT.perfect}</b>perfect days</span><span><b>${HT.streak}</b>current streak</span><span><b>${HT.best}</b>best streak</span>`;
   $("heat").querySelectorAll(".c").forEach(c => { const [d, n] = c.dataset.t.split("|");
-    c.addEventListener("mousemove", ev => showTip(ev, `<b>${d}</b>${n === "" ? row("Coming up", "") : row("Habits done", `${n} of ${T}`)}`));
-    c.addEventListener("mouseleave", hideTip); });
+    tipOn(c, () => `<b>${esc(d)}</b>${n === "" ? row("Coming up", "") : row("Habits done", `${esc(n)} of ${T}`)}`); });
   const w = $("heatwrap"); w.scrollLeft = w.scrollWidth;   // newest weeks in view on a narrow phone
 })();
 
@@ -531,7 +818,7 @@ addEventListener("hashchange", show);
     const weekOf = days => days.map(x => {
       const amt = x.future ? "" : anyMode(h) ? (x.n ? `${x.n}` : "–") : hasOpts ? `${x.n}/${h.options.length}` : short(x.m);
       const zero = !x.future && (hasOpts ? !x.n : x.m < 1);
-      return `<div><div class="wd${x.today ? " now" : ""}">${x.wd[0]}</div>
+      return `<div><div class="wd${x.today ? " now" : ""}">${esc(x.wd[0])}</div>
         <div class="dot s${x.future ? 0 : x.s}${x.today ? " now" : ""}${x.future ? " future" : ""}" data-t="${esc(x.d)}|${x.m}|${hasOpts ? `${x.n}/${h.options.length}` : ""}|${x.future ? 1 : ""}">${x.s === 2 && !x.future ? `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${tickPath}"/></svg>` : ""}</div>
         <div class="amt${zero ? " zero" : ""}">${amt}</div></div>`; }).join("");
     const thisWeek = `<div class="week" role="img" aria-label="${esc(h.name)} this week: ${h.weekDone} of 7 days done, ${fmt(h.weekMin)}">${weekOf(h.days)}</div>`;
@@ -555,13 +842,16 @@ addEventListener("hashchange", show);
       <div class="grid">${mine.map((h, i) => cardOf(h, i === mine.length - 1 && mine.length % 2 === 1)).join("")}</div>`; }).join("");
   $("h-cards").querySelectorAll(".dot").forEach(el => {
     const [d, m, n, future] = el.dataset.t.split("|");
-    el.addEventListener("mousemove", ev => showTip(ev, `<b>${d}</b>${future ? row("Coming up", "") : (n ? row("Done", n) : "") + row("Logged", fmt(+m))}`));
-    el.addEventListener("mouseleave", hideTip); });
+    tipOn(el, () => `<b>${esc(d)}</b>${future ? row("Coming up", "") : (n ? row("Done", esc(n)) : "") + row("Logged", fmt(+m))}`); });
+  if (!H.length) {   // nothing to track yet: one clear message instead of an empty card and a legend for nothing
+    $("h-today").hidden = $("h-foot").hidden = true;
+    $("h-cards").innerHTML = emptyBox("No habits yet", D.shared ? "Nothing is being tracked here yet." : "Add a habit from the notch and it shows up here.");
+  }
 })();
 
 // ---------- Summary ----------
 $("today-date").textContent = new Date().toLocaleDateString("en-GB", {weekday: "long", day: "numeric", month: "long"});
-$("gen").textContent = D.generated;
+if (typeof D.generated === "string" && D.generated) { $("gen").textContent = D.generated; $("upd").hidden = false; }
 
 (() => { // rings: each category's today against its own daily goal, outside in; capped at a full ring
   const svg = $("ring"), progs = [];
@@ -599,9 +889,17 @@ mini("m-week", dayTot.slice(-7), "var(--blue)", false);
 
 (() => { // highlight: this week vs the week before
   const a = T.week, b = T.lastWeek, mx = Math.max(a, b, 1);
+  const gap = Math.round(Math.abs(a - b)), pct = b ? Math.round(100 * (a - b) / b) : 0;
   $("hl-text").textContent = !b ? `You focused for ${fmt(a)} over the last 7 days.`
-    : a >= b ? `You studied more over the last 7 days than the 7 days before.`
-             : `You studied less over the last 7 days than the 7 days before.`;
+    : !gap ? `You studied as much over the last 7 days as the 7 days before.`
+    : a > b ? `You studied ${fmt(gap)} more over the last 7 days than the 7 days before.`
+            : `You studied ${fmt(gap)} less over the last 7 days than the 7 days before.`;
+  // The same comparison as a small pill: arrow, percentage, and the words for a screen reader
+  if (b) { const dir = !gap || !pct ? "flat" : a > b ? "up" : "down";
+    const arrow = {up: "M10 3.5l6 7h-4v6H8v-6H4z", down: "M10 16.5l-6-7h4v-6h4v6h4z", flat: "M3 8.8h14v2.4H3z"}[dir];
+    const pill = `<span class="delta ${dir}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="${arrow}"/></svg>${dir === "flat" ? "Same" : Math.abs(pct) + "%"}<span class="vh"> ${dir === "flat" ? "as" : dir === "up" ? "more than" : "less than"} the 7 days before</span></span>`;
+    $("hl-delta").innerHTML = pill;
+    $("w-week").innerHTML = pill + `<span aria-hidden="true">vs 7 days before</span>`; }
   $("hl-cmp").innerHTML = [[a, "Last 7 days", "var(--green)"], [b, "7 days before", "var(--ink3)"]].map(([v, lab, t]) =>
     `<div class="row" style="--t:${t}"><div class="num">${big(v)}</div><div class="track"><div class="fillbar" style="width:${Math.max(1.5, 100 * v / mx)}%"></div></div><div class="cap">${lab}</div></div>`).join("");
 })();
@@ -640,11 +938,11 @@ function niceStep(max, ticks) { const need = max / ticks; return [5,10,15,30,45,
     const hit = el("rect", {x: L + slot * i, y: Tp, width: slot, height: H - Tp - B, class: "hit"}, svg);
     const rows = CATS.filter(c => d.cats[c.key]).map(c => row(`<b style="display:inline;color:var(--ink)">${esc(c.label)}</b>`, fmt(d.cats[c.key]), ccol(c.key)) +
       D.subjects.filter(s => d.values[s] && catOf(s) === c.key).map(s => row("&nbsp;&nbsp;&nbsp;" + esc(s), fmt(d.values[s]))).join("")).join("");
-    hit.addEventListener("mousemove", ev => showTip(ev, `<b>${d.weekday} ${d.label} · ${fmt(v)}</b>${rows || row("Nothing logged", "")}`));
-    hit.addEventListener("mouseleave", hideTip); });
+    tipOn(hit, () => `<b>${esc(d.weekday)} ${esc(d.label)} · ${fmt(v)}</b>${rows || row("Nothing logged", "")}`); });
+  svg.setAttribute("aria-label", `Minutes per day by category, last ${D.days.length} days. Daily average ${fmt(avg)}.`);
   if (avg) { const ya = y(avg);
     el("line", {x1: L, x2: W - R + 6, y1: ya, y2: ya, style: "stroke:var(--green)", "stroke-width": 1.5, "stroke-dasharray": "5 4"}, svg);
-    const t = el("text", {x: W - R + 12, y: ya + 4}, svg); t.textContent = "avg"; t.style.fill = "var(--green)"; }
+    const t = el("text", {x: W - R + 12, y: ya + 4}, svg); t.textContent = "avg"; t.style.fill = inkOf("var(--green)"); }
 })();
 
 (() => { // hours
@@ -663,8 +961,7 @@ function niceStep(max, ticks) { const need = max / ticks; return [5,10,15,30,45,
     if (m) el("rect", {x: cx - bw / 2, y: y(m), width: bw, height: Math.max(2, y(0) - y(m)), rx: 3, style: `fill:var(--purple);opacity:${h === peakH ? 1 : .55}`}, svg);
     if (h % 6 === 0) el("text", {x: cx, y: H - 5, "text-anchor": "middle"}, svg).textContent = String(h).padStart(2, "0");
     const hit = el("rect", {x: L + slot * h, y: Tp, width: slot, height: H - Tp - B, class: "hit"}, svg);
-    hit.addEventListener("mousemove", ev => showTip(ev, `<b>${String(h).padStart(2,"0")}:00–${String((h+1)%24).padStart(2,"0")}:00</b>${row("Focus time", fmt(m))}`));
-    hit.addEventListener("mouseleave", hideTip); });
+    tipOn(hit, () => `<b>${String(h).padStart(2,"0")}:00–${String((h+1)%24).padStart(2,"0")}:00</b>${row("Focus time", fmt(m))}`); });
 })();
 
 // ---------- Activities, grouped by category ----------
@@ -689,7 +986,7 @@ $("subj-cards").innerHTML = CATS.map(c => {
   if (!mine.length) return "";
   return `<h2 class="gh" style="--c:${ccol(c.key)}"><span class="cico">${icon(c.key)}</span>${esc(c.label)}<span class="n">${fmt(c.total)} total</span></h2>
     <div class="grid">${mine.map(card).join("")}</div>`;
-}).join("") || `<p class="empty">No activities yet. Hover the notch and add one.</p>`;
+}).join("") || emptyBox("No activities yet", D.shared ? "Nothing has been logged here yet." : "Hover the notch and add one.");
 
 // ---------- Activity map: a small force graph on top of Activities ----------
 // The owner in the middle, one node per category that has activities, one node per activity; a node's
@@ -852,7 +1149,8 @@ $("subj-cards").innerHTML = CATS.map(c => {
   let W = 0, opened = still.matches, intro = false, t0 = 0, clock = 0, last = 0, prev = 0, acc = 0, raf = 0, seen = true;
   let cur = null, byKey = false, tab = hub;
   let drag = null, dropAt = -1e9, heat = 0;   // heat: live steps still to run after a drag
-  let play = null, paused = false;
+  let play = null, paused = false, pace = 1;
+  let gS = null; const sparks = [];   // the sparks layer and the bursts now in the air (Play only)
   const put = (n, x, y) => { n.px = x; n.py = y; n.g.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
     // the label goes with its node, and is kept inside the drawing even when the node is against an edge
     n.t.setAttribute("transform", `translate(${clamp(x + n.lx, n.tw / 2 + 2, sim.W - n.tw / 2 - 2).toFixed(1)} ${clamp(y + n.ly, n.fs, sim.H - 3).toFixed(1)})`); };
@@ -912,14 +1210,41 @@ $("subj-cards").innerHTML = CATS.map(c => {
   }
   function endPlay() {
     nodes.forEach(n => { reveal(n, true); n.fix = false; n.vx = n.vy = 0; n.x = n.hx; n.y = n.hy; });
-    play = null; paused = false; clock = 0; svg.classList.remove("playing"); dress();
+    play = null; paused = false; clock = 0; svg.classList.remove("playing"); dress(); noSparks();
   }
+  // ---- Sparks: at the moment a dot is bound to its parent during Play, a ring flashes on the parent and
+  // a handful of sparks fly out towards where the dot is going, in its colour. They slow, sink a little
+  // and fade in well under a second. Never under reduced motion, and only decoration (hidden from readers). ----
+  function spark(n) {
+    if (still.matches || !gS) return;
+    const g = el("g", {style: `--c:${n.col}`}, gS), ox = n.up.x, oy = n.up.y, aim = Math.atan2(n.hy - oy, n.hx - ox);
+    const ring = el("circle", {class: "sring", cx: ox.toFixed(1), cy: oy.toFixed(1), r: n.up.r.toFixed(1)}, g), bits = [];
+    for (let i = n.kind === "cat" ? 18 : 11; i > 0; i--) {
+      const a = aim + (Math.random() - .5) * 2.6, v = .12 + Math.random() * .26;   // px per ms
+      bits.push({x: ox + Math.cos(a) * n.up.r, y: oy + Math.sin(a) * n.up.r, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 480 + Math.random() * 520, ln: el("line", {class: "sbit"}, g)}); }
+    sparks.push({g, ring, bits, t: 0, r: n.up.r});
+  }
+  function sparkStep(dt) {
+    const slow = Math.exp(-dt / 340);
+    for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; s.t += dt; let lit = false;
+      const u = Math.min(1, s.t / 520);
+      s.ring.setAttribute("r", (s.r + 2 + 24 * (1 - (1 - u) ** 2)).toFixed(1)); s.ring.setAttribute("opacity", (.85 * (1 - u)).toFixed(2));
+      for (const b of s.bits) { const k = s.t / b.life;
+        if (k >= 1) { b.ln.setAttribute("opacity", 0); continue; }
+        lit = true; b.vx *= slow; b.vy = b.vy * slow + dt * .00014; b.x += b.vx * dt; b.y += b.vy * dt;
+        b.ln.setAttribute("x1", b.x.toFixed(1)); b.ln.setAttribute("y1", b.y.toFixed(1));
+        b.ln.setAttribute("x2", (b.x - b.vx * 70).toFixed(1)); b.ln.setAttribute("y2", (b.y - b.vy * 70).toFixed(1));
+        b.ln.setAttribute("opacity", ((1 - k) ** 1.4).toFixed(2)); }
+      if (!lit && u >= 1) { s.g.remove(); sparks.splice(i, 1); } }
+  }
+  const noSparks = () => { sparks.forEach(s => s.g.remove()); sparks.length = 0; };
   function playStep(dt) {
-    play.t += dt;
+    play.t += dt / pace;   // a slower pace spreads the arrivals out; the push and settle between them keeps its own speed
     for (const n of nodes) if (!n.on && n.at <= play.t) { reveal(n, true);
       if (!still.matches) {   // it starts on its parent and is flicked towards its place
         const dx = n.hx - n.up.x, dy = n.hy - n.up.y, d = Math.hypot(dx, dy) || 1;
-        n.x = n.up.x + dx / d * 2; n.y = n.up.y + dy / d * 2; n.vx = dx / d * 3; n.vy = dy / d * 3; } }
+        n.x = n.up.x + dx / d * 2; n.y = n.up.y + dy / d * 2; n.vx = dx / d * 3; n.vy = dy / d * 3; spark(n); } }
+    sparkStep(dt);
     if (!still.matches) {   // under reduced motion nothing moves: the nodes fade in, in order, where they belong
       const out = nodes.filter(n => n.on), ls = links.filter(l => l.b.on), share = (out.length / nodes.length) ** 2;
       for (play.acc += dt; play.acc >= 16; play.acc -= 16) live(out, ls, .14, share); }
@@ -927,6 +1252,12 @@ $("subj-cards").innerHTML = CATS.map(c => {
     paint(Infinity, 0);
   }
   btn.addEventListener("click", () => { if (!play) startPlay(); else { paused = !paused; dress(); kick(); } });
+  // How long the replay takes: the viewer's choice, kept in this browser only. It can be changed while it plays.
+  const speed = $("graph-speed"), PACE = "kaizenotch-report-pace";
+  try { const v = localStorage.getItem(PACE); if ([...speed.options].some(o => o.value === v)) speed.value = v; } catch (_) {}
+  pace = +speed.value || 1;
+  speed.addEventListener("change", () => { pace = +speed.value || 1;
+    try { localStorage.setItem(PACE, speed.value); } catch (_) {} });
 
   function build() {
     dark(); drag = null; heat = 0; play = null; paused = false; svg.classList.remove("drag", "playing"); dress();
@@ -939,6 +1270,7 @@ $("subj-cards").innerHTML = CATS.map(c => {
       [[0, .95], [.3, .5], [.62, .14], [1, 0]].forEach(([o, a]) => el("stop", {offset: o, style: `stop-color:${col};stop-opacity:${a}`}, g)); };
     catNodes.forEach(c => glow(`gg${c.gi}`, c.col)); glow("ggh", "var(--hubglow)");
     const gE = el("g", {}, svg), gN = el("g", {}, svg), gT = el("g", {"aria-hidden": "true"}, svg);
+    sparks.length = 0; gS = el("g", {class: "gsparks", "aria-hidden": "true"}, svg);
     links.forEach(l => { l.g = el("g", {class: "gedge", style: `--c:${l.col}`}, gE); l.b.link = l;
       l.lines = [el("line", {class: "g2"}, l.g), el("line", {class: "g1"}, l.g)]; });
     const z = {act: 0, cat: 1, hub: 2};   // activities at the back, the hub on top
@@ -1028,29 +1360,68 @@ $("subj-cards").innerHTML = CATS.map(c => {
 
 // ---------- Sessions ----------
 let fSubj = "all", fRes = "all", fCat = "all";
+const PAGE = 60;            // rows drawn at first, and added by each "Show more": a long history stays a short page
+let shown = PAGE;
 const result = s => s.done ? "done" : (s.actual < 1 ? "tap" : "stop");
 const RES = [["all", "All"], ["done", "Done"], ["stop", "Stopped"], ["tap", "Taps"]];
 const LABEL = {done: "Done", stop: "Stopped", tap: "Quick tap"};
 function renderSessions() {
-  $("seg").innerHTML = RES.map(([k, t]) => `<button data-k="${k}" aria-pressed="${k === fRes}">${t}</button>`).join("");
-  $("seg").querySelectorAll("button").forEach(b => b.onclick = () => { fRes = b.dataset.k; renderSessions(); });
+  // The buttons are drawn again on every change: remember which one had the keyboard, and how far the rows were swiped
+  const had = document.activeElement, hadBox = had && had.closest ? had.closest("#seg,#cchips,#chips,#more") : null;
+  const keep = hadBox ? [hadBox.id, had.dataset.k] : null, swiped = [$("cchips").scrollLeft, $("chips").scrollLeft, $("chips").dataset.cat];
+  $("seg").innerHTML = RES.map(([k, t]) => `<button type="button" data-k="${k}" aria-pressed="${k === fRes}">${t}</button>`).join("");
+  $("seg").querySelectorAll("button").forEach(b => b.onclick = () => { fRes = b.dataset.k; shown = PAGE; renderSessions(); });
   // Row 1: categories. Row 2: the activities inside the chosen category.
   $("cchips").innerHTML = [["all", "All"], ...CATS.map(c => [c.key, c.label])].map(([k, t]) =>
-    `<button class="chip" data-k="${k}" aria-pressed="${k === fCat}" ${k !== "all" ? `style="--c:${ccol(k)}"` : ""}>${k !== "all" ? "<i></i>" : ""}${t}</button>`).join("");
-  $("cchips").querySelectorAll("button").forEach(b => b.onclick = () => { fCat = b.dataset.k; fSubj = "all"; renderSessions(); });
+    `<button type="button" class="chip" data-k="${esc(k)}" aria-pressed="${k === fCat}" ${k !== "all" ? `style="--c:${ccol(k)}"` : ""}>${k !== "all" ? "<i></i>" : ""}${esc(t)}</button>`).join("");
+  $("cchips").querySelectorAll("button").forEach(b => b.onclick = () => { fCat = b.dataset.k; fSubj = "all"; shown = PAGE; renderSessions(); });
   const subs = D.subjects.filter(s => fCat === "all" || catOf(s) === fCat);
   $("chips").innerHTML = [["all", "All activities"], ...subs.map(s => [s, s])].map(([k, t]) =>
-    `<button class="chip" data-k="${esc(k)}" aria-pressed="${k === fSubj}" ${k !== "all" ? `style="--c:${color(k)}"` : ""}>${k !== "all" ? "<i></i>" : ""}${esc(t)}</button>`).join("");
-  $("chips").querySelectorAll("button").forEach(b => b.onclick = () => { fSubj = b.dataset.k; renderSessions(); });
+    `<button type="button" class="chip" data-k="${esc(k)}" aria-pressed="${k === fSubj}" ${k !== "all" ? `style="--c:${color(k)}"` : ""}>${k !== "all" ? "<i></i>" : ""}${esc(t)}</button>`).join("");
+  $("chips").querySelectorAll("button").forEach(b => b.onclick = () => { fSubj = b.dataset.k; shown = PAGE; renderSessions(); });
+  $("cchips").scrollLeft = swiped[0];
+  if (swiped[2] === fCat) $("chips").scrollLeft = swiped[1];
+  $("chips").dataset.cat = fCat;
   const list = D.sessions.filter(s => (fCat === "all" || s.category === fCat) && (fSubj === "all" || s.subject === fSubj) && (fRes === "all" || result(s) === fRes));
-  const groups = [];
-  list.forEach(s => { const g = groups[groups.length - 1]; if (g && g.name === s.group) g.items.push(s); else groups.push({name: s.group, items: [s]}); });
+  const filtered = fCat !== "all" || fSubj !== "all" || fRes !== "all";
+  // What the filters add up to: how many sessions, how long, how many finished (numbers only, so no escaping needed)
+  const mins = list.reduce((a, s) => a + (+s.actual || 0), 0), done = list.filter(s => s.done).length;
+  $("s-sum").innerHTML = list.length ? `<span><b>${list.length}</b> session${list.length === 1 ? "" : "s"} · <b>${fmt(mins)}</b> logged · <b>${done}</b> done</span>` : "";
+  const page = list.slice(0, shown), groups = [];
+  page.forEach(s => { const g = groups[groups.length - 1]; if (g && g.name === s.group) g.items.push(s); else groups.push({name: s.group, items: [s]}); });
   $("groups").innerHTML = groups.map(g => `<div class="ghead">${esc(g.name)}</div><div class="list">` + g.items.map(s =>
     `<div class="li" style="--c:${ccol(s.category)}"><span class="cico">${icon(s.category)}</span>
-      <div><div class="t">${esc(s.subject)}${s.detail ? ` · ${esc(s.detail)}` : ""}</div><div class="d">${esc(CAT[s.category].label)} · ${s.start}–${s.end} · planned ${Math.round(s.planned)} min</div></div>
-      <div class="r"><div class="v">${s.actual >= 10 ? Math.round(s.actual) : s.actual}<small>min</small></div><div class="res ${result(s)}">${LABEL[result(s)]}</div></div></div>`).join("") + `</div>`).join("")
-    || `<p class="empty">No sessions match.</p>`;
+      <div><div class="t">${esc(s.subject)}${s.detail ? ` · ${esc(s.detail)}` : ""}</div><div class="d"><span>${esc((CAT[s.category] || {label: s.category}).label)}</span><span>${esc(s.start)}–${esc(s.end)}</span><span>planned ${Math.round(s.planned)} min</span></div></div>
+      <div class="r"><div class="v">${s.actual >= 10 ? Math.round(s.actual) : +s.actual || 0}<small>min</small></div><div class="res ${result(s)}">${LABEL[result(s)]}</div></div></div>`).join("") + `</div>`).join("")
+    || (filtered ? emptyBox("No sessions match", "Nothing fits these filters.", `<button type="button" class="gbtn plain" data-k="clear">Clear filters</button>`)
+                 : emptyBox("No sessions yet", "Finished and stopped sessions are listed here."));
+  const clear = $("groups").querySelector("button[data-k=clear]");
+  if (clear) clear.onclick = () => { fCat = fSubj = fRes = "all"; shown = PAGE; renderSessions(); $("seg").querySelector("button").focus({preventScroll: true}); };
+  const left = list.length - page.length;
+  $("more").innerHTML = left > 0 ? `<span>Showing ${page.length} of ${list.length}</span><button type="button" class="gbtn plain" data-k="more">Show ${Math.min(PAGE, left)} more</button>` : "";
+  const more = $("more").querySelector("button");
+  if (more) more.onclick = () => { shown += PAGE; renderSessions(); };
+  if (keep) { const b = [...$(keep[0]).querySelectorAll("button")].find(x => x.dataset.k === keep[1]);
+    if (b) b.focus({preventScroll: true}); }
+  fitChips();
 }
+// On a wide screen the activity chips wrap; with many activities only two rows show, and a small button opens
+// the rest. The chosen activity, and whichever chip has the keyboard, is never left out of sight.
+let allChips = false;
+function fitChips() {
+  const box = $("chips"), btn = $("chips-all"), wraps = getComputedStyle(box).flexWrap === "wrap";
+  box.classList.toggle("clip", wraps && !allChips);
+  box.scrollTop = 0;
+  const below = b => b && b.getBoundingClientRect().bottom > box.getBoundingClientRect().bottom + 2;
+  const cut = wraps && !allChips && box.scrollHeight > box.clientHeight + 4;
+  if (cut && (below(box.querySelector('[aria-pressed="true"]')) || below(box.contains(document.activeElement) ? document.activeElement : null))) { allChips = true; return fitChips(); }
+  btn.hidden = !(cut || (wraps && allChips && box.scrollHeight > 90));
+  btn.textContent = allChips ? "Show fewer activities" : `Show all ${box.children.length - 1} activities`;
+  btn.setAttribute("aria-expanded", String(allChips));
+}
+$("chips-all").onclick = () => { allChips = !allChips; fitChips(); };
+$("chips").addEventListener("focusin", fitChips);
+{ let rz = 0; addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(fitChips, 150); }); }
 renderSessions();
 show();
 </script></body></html>
