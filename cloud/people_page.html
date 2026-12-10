@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>KaizeNotch · People</title>
+<style>
+:root{color-scheme:light dark;--bg:#f2f2f7;--card:#ffffff;--ink:#1c1c1e;--ink2:#3c3c43cc;--ink3:#3c3c4399;--sep:#3c3c4329;--fill:#7878801f;--green:#1f8a4c;
+  --text:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root{--bg:#000000;--card:#1c1c1e;--ink:#ffffff;--ink2:#ebebf5cc;--ink3:#ebebf599;--sep:#54545899;--fill:#7878805c;--green:#30d158}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--text);-webkit-font-smoothing:antialiased}
+main{max-width:640px;margin:0 auto;padding:28px 16px 56px}
+.date{font-size:13px;font-weight:600;color:var(--ink3);text-transform:uppercase;letter-spacing:.02em}
+h1{font-size:34px;line-height:1.15;margin:2px 0 6px;letter-spacing:-.02em}
+.sum{color:var(--ink2);margin:0 0 18px;font-size:15px}
+.sum b{color:var(--ink)}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:7px;vertical-align:1px}
+h2{font-size:13px;font-weight:600;color:var(--ink3);text-transform:uppercase;letter-spacing:.02em;margin:22px 4px 8px}
+ul{list-style:none;margin:0;padding:0;background:var(--card);border-radius:16px;overflow:hidden}
+li{display:flex;align-items:center;gap:12px;padding:12px 14px;position:relative}
+li+li::before{content:"";position:absolute;left:66px;right:0;top:0;border-top:1px solid var(--sep)}
+.who{position:relative;width:40px;height:40px;flex:none}
+.who svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.who circle{fill:none;stroke-width:3.5}
+.who .track{stroke:var(--fill)}
+.who .arc{stroke:var(--c,var(--ink3));stroke-linecap:round;transition:stroke-dashoffset 1s linear}
+.who span{position:absolute;inset:6px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;
+  background:color-mix(in srgb,var(--c,var(--ink3)) 18%,transparent);color:var(--ink)}
+.txt{min-width:0;flex:1}
+.name{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.what{font-size:14px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.left{font-variant-numeric:tabular-nums;font-weight:600;font-size:15px;flex:none}
+li.idle .name{color:var(--ink2);font-weight:500}
+.empty{background:var(--card);border-radius:16px;padding:22px 18px;color:var(--ink2)}
+.note{font-size:13px;color:var(--ink3);margin:20px 4px 0}
+.note a{color:inherit}
+@media (prefers-reduced-motion:reduce){.who .arc{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <div class="date" id="date"></div>
+  <h1>People</h1>
+  <p class="sum" id="sum" aria-live="polite">Loading…</p>
+  <div id="lists"></div>
+  <p class="note">Only people who switched on “Show me” in KaizeNotch are here, with their username and the category they are focusing on. Nobody's activity names, times of day or reports are shown.</p>
+</main>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const R = 18, C = 2 * Math.PI * R;
+  let people = [], skew = 0, failed = false, loaded = false;
+  $("date").textContent = new Date().toLocaleDateString(undefined, {weekday: "long", day: "numeric", month: "long"});
+
+  const nowSec = () => Date.now() / 1000 + skew;
+  // What someone is doing this second, from what their app last said. A status that was never ended
+  // (the app was closed) runs out by itself.
+  function live(p) {
+    const age = nowSec() - (p.updatedAt || 0), rem = p.remaining || 0;
+    if (p.state === "running" || p.state === "break") {
+      const left = rem - age;
+      return left > -90 ? {state: p.state, left: Math.max(0, left)} : {state: "idle"};
+    }
+    if (p.state === "paused") return age < 2 * 3600 ? {state: "paused", left: rem} : {state: "idle"};
+    return {state: "idle"};
+  }
+  const clock = s => { s = Math.max(0, Math.round(s)); const m = Math.floor(s / 60);
+    return m >= 60 ? Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m" : m + ":" + String(s % 60).padStart(2, "0"); };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const color = c => /^#[0-9a-fA-F]{6}$/.test(c || "") ? c : "";
+
+  function row(p, st) {
+    const li = el("li", st.state === "idle" ? "idle" : "");
+    const c = st.state === "idle" ? "" : color(p.color);
+    if (c) li.style.setProperty("--c", c);
+    const who = el("div", "who");
+    const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 40 40"); svg.setAttribute("aria-hidden", "true");
+    for (const cls of ["track", "arc"]) {
+      const ci = document.createElementNS(NS, "circle");
+      ci.setAttribute("cx", 20); ci.setAttribute("cy", 20); ci.setAttribute("r", R); ci.setAttribute("class", cls);
+      if (cls === "arc") {
+        const total = (p.planned || 0) * 60, done = st.state !== "idle" && total > 0 ? Math.min(1, Math.max(0, 1 - st.left / total)) : 0;
+        ci.setAttribute("stroke-dasharray", C); ci.setAttribute("stroke-dashoffset", C * (1 - done));
+        if (st.state === "idle") ci.style.display = "none";
+      }
+      svg.appendChild(ci);
+    }
+    who.appendChild(svg);
+    who.appendChild(el("span", "", String(p.username || "?").slice(0, 1).toUpperCase()));
+    li.appendChild(who);
+    const txt = el("div", "txt");
+    txt.appendChild(el("div", "name", p.username || ""));
+    const cat = p.category ? " · " + p.category : "";
+    txt.appendChild(el("div", "what", st.state === "running" ? "Focusing" + cat : st.state === "break" ? "On a break"
+      : st.state === "paused" ? "Paused" + cat : "Not focusing right now"));
+    li.appendChild(txt);
+    if (st.state !== "idle") li.appendChild(el("div", "left", clock(st.left)));
+    return li;
+  }
+
+  function draw() {
+    const lists = $("lists"), sum = $("sum");
+    if (!loaded) { if (failed) sum.textContent = "The list could not be loaded. Trying again…"; return; }
+    const all = people.map(p => ({p, st: live(p)}));
+    const rank = {running: 0, break: 1, paused: 2, idle: 3};
+    const byName = (a, b) => String(a.p.username).localeCompare(String(b.p.username));
+    const on = all.filter(x => x.st.state !== "idle").sort((a, b) => rank[a.st.state] - rank[b.st.state] || byName(a, b));
+    const off = all.filter(x => x.st.state === "idle").sort(byName);
+    const focusing = all.filter(x => x.st.state === "running").length;
+    sum.textContent = "";
+    if (!all.length) sum.textContent = "Nobody has chosen to be shown yet.";
+    else {
+      if (focusing) sum.appendChild(el("span", "live"));
+      sum.appendChild(el("b", "", String(focusing)));
+      sum.appendChild(document.createTextNode(" focusing now · " + all.length + (all.length === 1 ? " person" : " people") + " shown"));
+    }
+    const frag = document.createDocumentFragment();
+    for (const [title, group] of [["Now", on], ["Not focusing", off]]) {
+      if (!group.length) continue;
+      frag.appendChild(el("h2", "", title));
+      const ul = el("ul");
+      for (const x of group) ul.appendChild(row(x.p, x.st));
+      frag.appendChild(ul);
+    }
+    if (!all.length) frag.appendChild(el("div", "empty", "Open KaizeNotch, sign in, and switch on “Show me” to appear here."));
+    lists.replaceChildren(frag);
+  }
+
+  async function load() {
+    try {
+      const r = await fetch("/api/people", {cache: "no-store"});
+      if (!r.ok) throw new Error(String(r.status));
+      const d = await r.json();
+      people = Array.isArray(d.people) ? d.people.filter(p => p && typeof p.username === "string") : [];
+      if (typeof d.now === "number") { const s = d.now - Date.now() / 1000; if (!loaded || Math.abs(s - skew) > 8) skew = s; }
+      loaded = true; failed = false;
+    } catch (_) { failed = true; }
+    draw();
+  }
+  load();
+  setInterval(() => { if (!document.hidden) load(); }, 6000);
+  setInterval(() => { if (!document.hidden) draw(); }, 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+})();
+</script>
+</body>
+</html>

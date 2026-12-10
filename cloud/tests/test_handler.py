@@ -178,5 +178,208 @@ class ShareApiTests(unittest.TestCase):
             os.environ["TABLE"] = "share_keys"
 
 
+
+class NotAuthorizedException(Exception):
+    pass
+
+
+class FakePeople:
+    def __init__(self): self.rows = {}
+    def get_item(self, Key):
+        it = self.rows.get(Key["user"])
+        return {"Item": dict(it)} if it else {}
+    def put_item(self, Item, ConditionExpression=None, ExpressionAttributeNames=None, ExpressionAttributeValues=None):
+        old = self.rows.get(Item["user"])
+        if ConditionExpression and ConditionExpression.startswith("attribute_not_exists") and old:
+            raise ConditionalCheckFailedException()
+        if ConditionExpression and ConditionExpression.startswith("attribute_exists"):
+            if not old or old.get("lastNow", 0) > ExpressionAttributeValues[":before"]:
+                raise ConditionalCheckFailedException()
+        self.rows[Item["user"]] = dict(Item)
+    def delete_item(self, Key): self.rows.pop(Key["user"], None)
+    def update_item(self, Key, UpdateExpression, ConditionExpression, ExpressionAttributeNames, ExpressionAttributeValues):
+        """Enough of DynamoDB for the handler: "SET #a = :a, ... [REMOVE #b, ...]", and its two kinds of condition
+        (the row exists, and one named number is absent or not above :before)."""
+        names, vals, row = ExpressionAttributeNames, ExpressionAttributeValues, self.rows.get(Key["user"])
+        assert ConditionExpression.startswith("attribute_exists(#u)")
+        guard = ConditionExpression.split("<=")[0].split("#")[-1].strip()      # the field compared with :before
+        if row is None or row.get(guard, 0) > vals[":before"]:
+            raise ConditionalCheckFailedException()
+        sets, _, removes = UpdateExpression[len("SET "):].partition(" REMOVE ")
+        for part in sets.split(", "):
+            k, v = part.split(" = ")
+            row[names[k]] = vals[v]
+        for k in filter(None, removes.split(", ")):
+            row.pop(names[k], None)
+    def query(self, KeyConditionExpression, ExpressionAttributeValues, Limit):
+        return {"Items": [dict(v) for v in self.rows.values()][:Limit]}
+
+
+class FakeIdp:
+    """Cognito: a token is good only if it is in this map."""
+    def __init__(self): self.tokens, self.calls = {}, 0
+    def get_user(self, AccessToken):
+        self.calls += 1
+        if AccessToken not in self.tokens: raise NotAuthorizedException()
+        return {"Username": self.tokens[AccessToken]}
+
+
+def tok(name):
+    return "token-for-" + name + "-" + "x" * 30
+
+
+class PeopleTests(unittest.TestCase):
+    def setUp(self):
+        h._table, h._s3 = FakeTable(), FakeS3()
+        h._people, h._idp = FakePeople(), FakeIdp()
+        h._tokens.clear()
+        for name in ("Aqmal", "sara_99"):
+            h._idp.tokens[tok(name)] = name
+
+    def call(self, method, path, body=None, name=None, token=None):
+        r = h.handler(ev(method, path, body, secret=token or (tok(name) if name else None)))
+        return r["statusCode"], json.loads(r["body"]), r["headers"]
+
+    def test_nobody_is_listed_until_they_choose_to_be(self):
+        self.assertEqual(self.call("GET", "/people")[1]["people"], [])
+        self.assertEqual(self.call("GET", "/people/me", name="Aqmal")[1], {"username": "Aqmal", "show": False})
+        self.assertEqual(self.call("PUT", "/people/me", {"show": True}, name="Aqmal")[0], 200)
+        self.assertEqual([p["username"] for p in self.call("GET", "/people")[1]["people"]], ["Aqmal"])
+        self.assertTrue(self.call("GET", "/people/me", name="Aqmal")[1]["show"])
+
+    def test_leaving_the_list_removes_the_row(self):
+        self.call("PUT", "/people/me", {"show": True}, name="Aqmal")
+        self.call("PUT", "/people/me", {"show": False}, name="Aqmal")
+        self.assertEqual(self.call("GET", "/people")[1]["people"], [])
+        self.assertEqual(h._people.rows, {})
+
+    def test_changes_need_a_token_cognito_accepts(self):
+        for method, path, body in (("GET", "/people/me", None), ("PUT", "/people/me", {"show": True}),
+                                   ("PUT", "/people/now", {"state": "idle"})):
+            self.assertEqual(self.call(method, path, body)[0], 401)
+            self.assertEqual(self.call(method, path, body, token="made-up-token-" + "y" * 30)[0], 401)
+        self.assertEqual(h._people.rows, {})
+
+    def test_the_name_comes_from_cognito_never_from_the_request(self):
+        code, body, _ = self.call("PUT", "/people/me", {"show": True, "username": "sara_99"}, name="Aqmal")
+        self.assertEqual((code, body["username"]), (200, "Aqmal"))
+        self.assertEqual(list(h._people.rows), ["aqmal"])
+
+    def test_status_is_only_kept_for_someone_who_is_shown(self):
+        now = {"state": "running", "category": "Academic", "color": "#3987e5", "remaining": 900, "planned": 25}
+        self.assertEqual(self.call("PUT", "/people/now", now, name="Aqmal")[0], 409)
+        self.assertEqual(h._people.rows, {})
+        self.call("PUT", "/people/me", {"show": True}, name="Aqmal")
+        self.assertEqual(self.call("PUT", "/people/now", now, name="Aqmal")[0], 200)
+        p = self.call("GET", "/people")[1]["people"][0]
+        self.assertEqual((p["state"], p["category"], p["color"], p["remaining"], p["planned"]),
+                         ("running", "Academic", "#3987e5", 900, 25))
+
+    def test_status_keeps_only_known_checked_fields(self):
+        self.call("PUT", "/people/me", {"show": True}, name="Aqmal")
+        sent = {"state": "running", "category": "A" * 90, "color": "red; background:url(x)", "remaining": 10 ** 9,
+                "name": "Secret thesis", "detail": "chapter 4", "html": "<script>alert(1)</script>"}
+        self.assertEqual(self.call("PUT", "/people/now", sent, name="Aqmal")[0], 200)
+        p = self.call("GET", "/people")[1]["people"][0]
+        self.assertEqual(set(p), {"username", "state", "updatedAt", "category", "remaining"})
+        self.assertEqual((len(p["category"]), p["remaining"]), (24, 6 * 3600))
+        self.assertNotIn("Secret thesis", json.dumps(h._people.rows))
+        self.assertEqual(self.call("PUT", "/people/now", {"state": "dancing"}, name="sara_99")[0], 400)
+
+    def test_status_is_not_taken_too_often(self):
+        self.call("PUT", "/people/me", {"show": True}, name="Aqmal")
+        now = {"state": "running", "remaining": 60}
+        self.assertEqual(self.call("PUT", "/people/now", now, name="Aqmal")[0], 200)
+        self.assertEqual(self.call("PUT", "/people/now", now, name="Aqmal")[0], 429)
+
+    def test_choosing_to_be_shown_again_keeps_the_status(self):
+        self.call("PUT", "/people/me", {"show": True}, name="Aqmal")
+        self.call("PUT", "/people/now", {"state": "break", "remaining": 120}, name="Aqmal")
+        self.call("PUT", "/people/me", {"show": True}, name="Aqmal")
+        self.assertEqual(self.call("GET", "/people")[1]["people"][0]["state"], "break")
+
+    def test_the_list_may_be_cached_briefly_and_also_answers_under_api(self):
+        code, body, headers = self.call("GET", "/api/people")
+        self.assertEqual((code, body["people"]), (200, []))
+        self.assertEqual(headers["Cache-Control"], "public, max-age=5")
+        self.assertEqual(self.call("GET", "/people/me", name="Aqmal")[2]["Cache-Control"], "no-store")
+
+    def test_the_list_function_answers_only_the_list(self):
+        self.call("PUT", "/people/me", {"show": True}, name="Aqmal")
+        r = h.people_public(ev("GET", "/api/people"))
+        self.assertEqual([p["username"] for p in json.loads(r["body"])["people"]], ["Aqmal"])
+        for method, path in (("PUT", "/api/people"), ("GET", "/people/me"), ("POST", "/register"), ("PUT", "/people/me")):
+            self.assertEqual(h.people_public(ev(method, path, {"show": False}, secret=tok("Aqmal")))["statusCode"], 404)
+        self.assertEqual(list(h._people.rows), ["aqmal"])
+
+    def test_a_checked_token_is_not_asked_about_again_at_once(self):
+        for _ in range(4):
+            self.call("GET", "/people/me", name="Aqmal")
+        self.assertEqual(h._idp.calls, 1)
+
+    def both_shown(self):
+        for name in ("Aqmal", "sara_99"):
+            self.call("PUT", "/people/me", {"show": True}, name=name)
+
+    def person(self, name):
+        return next(p for p in self.call("GET", "/people")[1]["people"] if p["username"] == name)
+
+    def test_a_nudge_reaches_the_one_tapped_with_who_sent_it(self):
+        self.both_shown()
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 2}, name="Aqmal")[0], 200)
+        n = self.person("sara_99")["nudge"]
+        self.assertEqual((n["from"], n["kind"]), ("Aqmal", 2))
+        self.assertNotIn("nudge", self.person("Aqmal"))
+
+    def test_a_nudge_is_a_number_never_words(self):
+        self.both_shown()
+        for body in ({"to": "sara_99", "kind": 99}, {"to": "sara_99", "kind": "you are bad"}, {"to": "sara_99", "kind": True},
+                     {"to": "sara_99", "kind": 0.5}, {"to": "<b>", "kind": 0}, {"kind": 0}, {"to": "Aqmal", "kind": 0}):
+            self.assertEqual(self.call("POST", "/people/nudge", body, name="Aqmal")[0], 400, body)
+        self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 1, "text": "you are bad"}, name="Aqmal")
+        self.assertNotIn("you are bad", json.dumps(h._people.rows))
+
+    def test_only_shown_people_nudge_and_are_nudged(self):
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 0})[0], 401)
+        self.call("PUT", "/people/me", {"show": True}, name="sara_99")
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 0}, name="Aqmal")[0], 409)   # sender hidden
+        self.assertNotIn("nudge", self.person("sara_99"))
+        self.call("PUT", "/people/me", {"show": True}, name="Aqmal")
+        self.call("PUT", "/people/me", {"show": False}, name="sara_99")
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 0}, name="Aqmal")[0], 404)   # nobody there
+        self.assertEqual(list(h._people.rows), ["aqmal"])
+
+    def test_nudges_are_not_taken_too_often(self):
+        self.both_shown()
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 0}, name="Aqmal")[0], 200)
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 0}, name="Aqmal")[0], 429)   # the sender waits
+        h._people.rows["aqmal"]["lastNudge"] -= h.NUDGE_SECONDS_PER_SENDER + 1
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 1}, name="Aqmal")[0], 429)   # she was just nudged
+        self.assertEqual(self.person("sara_99")["nudge"]["kind"], 0)
+        h._people.rows["sara_99"]["nudgeAt"] -= h.NUDGE_SECONDS_PER_PERSON + 1
+        h._people.rows["aqmal"]["lastNudge"] -= h.NUDGE_SECONDS_PER_SENDER + 1
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 1}, name="Aqmal")[0], 200)
+
+    def test_a_status_change_keeps_the_nudge_and_an_old_nudge_leaves_the_list(self):
+        self.both_shown()
+        self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 3}, name="Aqmal")
+        self.assertEqual(self.call("PUT", "/people/now", {"state": "running", "category": "Soul", "remaining": 60}, name="sara_99")[0], 200)
+        p = self.person("sara_99")
+        self.assertEqual((p["state"], p["category"], p["nudge"]["kind"]), ("running", "Soul", 3))
+        # going idle drops the old status fields but not the nudge
+        h._people.rows["sara_99"]["lastNow"] -= 10
+        self.call("PUT", "/people/now", {"state": "idle"}, name="sara_99")
+        self.assertNotIn("category", h._people.rows["sara_99"])
+        self.assertEqual(self.person("sara_99")["nudge"]["kind"], 3)
+        h._people.rows["sara_99"]["nudgeAt"] -= h.NUDGE_SHOWN_SECONDS + 1
+        self.assertNotIn("nudge", self.person("sara_99"))
+
+    def test_only_plain_usernames_can_sign_up(self):
+        for good in ("Aqmal", "sara_99", "abc", "A" * 20):
+            self.assertEqual(h.pre_signup({"userName": good})["userName"], good)
+        for bad in ("ab", "A" * 21, "a b", "<b>x</b>", "nik@mail.com", "名前名前", "", None):
+            with self.assertRaises(Exception):
+                h.pre_signup({"userName": bad})
+
 if __name__ == "__main__":
     unittest.main()
