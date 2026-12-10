@@ -69,6 +69,12 @@ npx -y aws-cdk@2.1148.0 destroy
   deleted), `PUT /people/now` saves what they are doing (state, category label and colour, time left:
   never the activity's name), `GET /people` is the public list. The web page is `<SiteUrl>/people`; it
   reads `/api/people` through CloudFront, which keeps each answer for 5 seconds.
+- **Who sees someone** (like a messaging app's "last seen"): private (`{show: false}`: no row),
+  selected (`{show: true, audience: "selected", allow: [usernames]}`, at most 50) or anyone
+  (`audience: "anyone"`). The public list and the web page hold only "anyone" people. `GET /people`
+  with a log in is that person's own view: it adds the people who selected them, and is never cached.
+  Only someone a person is shown to can nudge them; a nudge from a "selected" sender is seen by the
+  one nudged, not by the public.
 - **Removing someone** (an offensive username, for example): delete the user in the Cognito console,
   then their row in the `People` table.
 - Cognito's own email sender is used: at most 50 emails a day (sign-up and password codes).

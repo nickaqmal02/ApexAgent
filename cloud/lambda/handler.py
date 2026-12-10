@@ -60,6 +60,8 @@ USERNAME_ALPHABET = set(string.ascii_letters + string.digits + "_")
 USERNAME_MIN, USERNAME_MAX = 3, 20
 # Nudges: a tap on someone in the list. Never free text: the sender picks one of NUDGE_KINDS fixed
 # messages (the apps hold the words), so nobody can be sent something nasty.
+AUDIENCES = ("anyone", "selected")   # who sees someone who is shown; "private" is simply not being shown
+ALLOW_MAX = 50                      # how many people a "selected" list may name
 NUDGE_KINDS = 4
 NUDGE_SECONDS_PER_PERSON = 30       # one person gets at most one nudge in this time, from anyone
 NUDGE_SECONDS_PER_SENDER = 10       # and one sender waits this long between nudges
@@ -128,7 +130,7 @@ def handler(event, context=None):
         elif route == "POST /stop":
             res = stop(headers, share_id)
         elif route == "GET /people":
-            res = people_list()
+            res = people_for(headers)
         elif route == "GET /people/me":
             res = people_me(headers)
         elif route == "PUT /people/me":
@@ -345,8 +347,17 @@ def person_key(name):
     return {"room": PEOPLE_ROOM, "user": name.lower()}
 
 
-def public_person(item):
-    """What anyone may see of one row: nothing but these fields."""
+def may_see(item, viewer):
+    """May `viewer` (a username, or None for the public) see this row? Rows from before audiences are
+    for anyone. A "selected" row is for its owner and the people its owner named."""
+    if item.get("audience", "anyone") != "selected":
+        return True
+    who = (viewer or "").lower()
+    return bool(who) and (who == item.get("user") or who in (item.get("allow") or []))
+
+
+def public_person(item, viewer=None):
+    """What one viewer may see of one row they may see: nothing but these fields."""
     out = {"username": item.get("username", ""), "state": item.get("state", "idle"),
            "updatedAt": int(item.get("updatedAt", 0))}
     if out["state"] != "idle":
@@ -356,20 +367,33 @@ def public_person(item):
         for k in ("remaining", "planned"):
             if item.get(k) is not None:
                 out[k] = int(item[k])
-    # the newest nudge, while it is fresh: who tapped them, when, and which of the fixed messages
+    # The newest nudge, while it is fresh: who tapped them, when, and which of the fixed messages.
+    # The one nudged always sees it. Others only if the sender is shown to anyone: a nudge must not
+    # show a "selected" sender's name to people the sender did not choose.
     at = int(item.get("nudgeAt", 0))
-    if item.get("nudgeFrom") and time.time() - at < NUDGE_SHOWN_SECONDS:
+    mine = bool(viewer) and viewer.lower() == item.get("user")
+    if item.get("nudgeFrom") and time.time() - at < NUDGE_SHOWN_SECONDS and (mine or item.get("nudgePublic", True)):
         out["nudge"] = {"from": item["nudgeFrom"], "at": at, "kind": int(item.get("nudgeKind", 0))}
     return out
 
 
-def people_list():
+def people_list(viewer=None):
     people, _ = people_clients()
     res = people.query(KeyConditionExpression="room = :r", ExpressionAttributeValues={":r": PEOPLE_ROOM},
                        Limit=PEOPLE_MAX)
-    rows = [public_person(i) for i in res.get("Items", [])]
+    rows = [public_person(i, viewer) for i in res.get("Items", []) if may_see(i, viewer)]
+    if viewer:   # one person's own view: never kept by anything in between
+        return reply(200, {"people": rows, "now": int(time.time())})
     # a few seconds in CloudFront and browsers: many viewers cost one read
     return reply(200, {"people": rows, "now": int(time.time())}, cache="public, max-age=5")
+
+
+def people_for(headers):
+    """The list as the caller may see it: with a log in, also the people who selected them."""
+    if not headers.get("authorization"):
+        return people_list()
+    name = signed_in(headers)
+    return people_list(name) if name else reply(401, {"error": "sign in again"})
 
 
 def people_public(event, context=None):
@@ -386,37 +410,80 @@ def people_public(event, context=None):
     return res
 
 
+def audience_of(item):
+    """What the owner chose, for the owner: who sees them, and the names they selected (kept while
+    they are shown to anyone, so switching back needs no retyping)."""
+    if not item:
+        return {"show": False, "audience": "private", "allow": []}
+    return {"show": True, "audience": item.get("audience", "anyone"), "allow": list(item.get("allowNames") or [])}
+
+
 def people_me(headers):
     name = signed_in(headers)
     if not name:
         return reply(401, {"error": "sign in again"})
     people, _ = people_clients()
-    shown = bool(people.get_item(Key=person_key(name)).get("Item"))
-    return reply(200, {"username": name, "show": shown})
+    return reply(200, {"username": name, **audience_of(people.get_item(Key=person_key(name)).get("Item"))})
+
+
+def clean_allow(names, me):
+    """The selected names: real-looking usernames, each once, never the owner. None if it is not that."""
+    if not isinstance(names, list) or len(names) > ALLOW_MAX:
+        return None
+    out, seen = [], {me.lower()}
+    for n in names:
+        if not valid_username(n):
+            return None
+        if n.lower() not in seen:
+            seen.add(n.lower())
+            out.append(n)
+    return out
 
 
 def people_set(event, headers):
+    """Who sees me: {"show": false} is private (no row at all); {"show": true} with "audience"
+    "anyone" or "selected" (and "allow": the usernames selected). Without "audience" (older apps)
+    a new row is for anyone and an existing one keeps its choice."""
     name = signed_in(headers)
     if not name:
         return reply(401, {"error": "sign in again"})
     try:
-        data = json.loads(body_bytes(event)[:200])
+        data = json.loads(body_bytes(event)[:4000])
     except ValueError:
         data = None
     if not isinstance(data, dict) or not isinstance(data.get("show"), bool):
         return reply(400, {"error": "show must be true or false"})
     people, _ = people_clients()
-    if data["show"]:
-        try:   # keep what is there if they are already shown
-            people.put_item(Item={**person_key(name), "username": name, "state": "idle",
-                                  "updatedAt": int(time.time()), "lastNow": 0},
-                            ConditionExpression="attribute_not_exists(#u)", ExpressionAttributeNames={"#u": "user"})
-        except Exception as e:
-            if not is_conditional_failure(e):
-                raise
-    else:
+    if not data["show"]:
         people.delete_item(Key=person_key(name))
-    return reply(200, {"username": name, "show": data["show"]})
+        return reply(200, {"username": name, **audience_of(None)})
+    audience = data.get("audience")
+    allow = clean_allow(data["allow"], name) if "allow" in data else None
+    if audience is not None and audience not in AUDIENCES or "allow" in data and allow is None:
+        return reply(400, {"error": "not an audience"})
+    chosen = {}
+    if audience:
+        chosen["audience"] = audience
+    if allow is not None:
+        chosen["allow"], chosen["allowNames"] = [n.lower() for n in allow], allow
+    try:   # a new row; if they are already shown, keep what is there
+        people.put_item(Item={**person_key(name), "username": name, "state": "idle",
+                              "updatedAt": int(time.time()), "lastNow": 0, "audience": "anyone", **chosen},
+                        ConditionExpression="attribute_not_exists(#u)", ExpressionAttributeNames={"#u": "user"})
+    except Exception as e:
+        if not is_conditional_failure(e):
+            raise
+        if chosen:   # ...and only change who sees it
+            try:
+                people.update_item(Key=person_key(name),
+                                   UpdateExpression="SET " + ", ".join(f"#{k} = :{k}" for k in chosen),
+                                   ConditionExpression="attribute_exists(#u)",
+                                   ExpressionAttributeNames={"#u": "user", **{f"#{k}": k for k in chosen}},
+                                   ExpressionAttributeValues={f":{k}": v for k, v in chosen.items()})
+            except Exception as e2:   # removed on another computer in between: nothing to change
+                if not is_conditional_failure(e2):
+                    raise
+    return reply(200, {"username": name, **audience_of(people.get_item(Key=person_key(name)).get("Item"))})
 
 
 def clean_person_now(data):
@@ -476,8 +543,9 @@ def people_now(event, headers):
 
 
 def people_nudge(event, headers):
-    """A tap on someone in the list: "study, study!". Both must be shown (the one tapped sees who it was);
-    the message is one of a few fixed ones, by number."""
+    """A tap on someone in the list: "study, study!". Both must be shown (the one tapped sees who it was),
+    and the sender must be someone the one tapped is shown to. The message is one of a few fixed ones,
+    by number."""
     name = signed_in(headers)
     if not name:
         return reply(401, {"error": "sign in again"})
@@ -494,25 +562,35 @@ def people_nudge(event, headers):
     at = int(time.time())
     # the sender: must be shown, and not too often
     try:
-        people.update_item(Key=person_key(name), UpdateExpression="SET #lastNudge = :at",
-                           ConditionExpression="attribute_exists(#u) AND (attribute_not_exists(#lastNudge) OR #lastNudge <= :before)",
-                           ExpressionAttributeNames={"#u": "user", "#lastNudge": "lastNudge"},
-                           ExpressionAttributeValues={":at": at, ":before": at - NUDGE_SECONDS_PER_SENDER})
+        sender = people.update_item(Key=person_key(name), UpdateExpression="SET #lastNudge = :at",
+                                    ConditionExpression="attribute_exists(#u) AND (attribute_not_exists(#lastNudge) OR #lastNudge <= :before)",
+                                    ExpressionAttributeNames={"#u": "user", "#lastNudge": "lastNudge"},
+                                    ExpressionAttributeValues={":at": at, ":before": at - NUDGE_SECONDS_PER_SENDER},
+                                    ReturnValues="ALL_NEW").get("Attributes") or {}
     except Exception as e:
         if not is_conditional_failure(e):
             raise
         shown = bool(people.get_item(Key=person_key(name)).get("Item"))
         return reply(429, {"error": "too soon"}) if shown else reply(409, {"error": "not shown"})
-    # the one tapped: must be shown, and is left alone for a while after each nudge
+    # the one tapped: must be shown to the sender, and is left alone for a while after each nudge.
+    # Others see the nudge in the list only if the sender is shown to anyone.
     try:
-        people.update_item(Key=person_key(to), UpdateExpression="SET #nudgeFrom = :from, #nudgeAt = :at, #nudgeKind = :kind",
-                           ConditionExpression="attribute_exists(#u) AND (attribute_not_exists(#nudgeAt) OR #nudgeAt <= :before)",
-                           ExpressionAttributeNames={"#u": "user", "#nudgeFrom": "nudgeFrom", "#nudgeAt": "nudgeAt", "#nudgeKind": "nudgeKind"},
+        people.update_item(Key=person_key(to),
+                           UpdateExpression="SET #nudgeFrom = :from, #nudgeAt = :at, #nudgeKind = :kind, #nudgePublic = :public",
+                           ConditionExpression="attribute_exists(#u) AND (attribute_not_exists(#nudgeAt) OR #nudgeAt <= :before)"
+                                               " AND (attribute_not_exists(#audience) OR #audience = :anyone OR contains(#allow, :me))",
+                           ExpressionAttributeNames={"#u": "user", "#nudgeFrom": "nudgeFrom", "#nudgeAt": "nudgeAt",
+                                                     "#nudgeKind": "nudgeKind", "#nudgePublic": "nudgePublic",
+                                                     "#audience": "audience", "#allow": "allow"},
                            ExpressionAttributeValues={":from": name, ":at": at, ":kind": kind,
-                                                      ":before": at - NUDGE_SECONDS_PER_PERSON})
+                                                      ":public": sender.get("audience", "anyone") == "anyone",
+                                                      ":before": at - NUDGE_SECONDS_PER_PERSON,
+                                                      ":anyone": "anyone", ":me": name.lower()})
     except Exception as e:
         if not is_conditional_failure(e):
             raise
-        there = bool(people.get_item(Key=person_key(to)).get("Item"))
-        return reply(429, {"error": "they were just nudged"}) if there else reply(404, {"error": "not in the list"})
+        # someone who is not shown to the sender is, for the sender, not in the list at all
+        row = people.get_item(Key=person_key(to)).get("Item")
+        seen = bool(row) and may_see(row, name)
+        return reply(429, {"error": "they were just nudged"}) if seen else reply(404, {"error": "not in the list"})
     return reply(200, {"ok": True})

@@ -1,5 +1,6 @@
 """Tests for share-api with in-memory fakes (no AWS, no network). Run: python3 -m unittest discover cloud/tests"""
 import json
+import re
 import os
 import sys
 import unittest
@@ -197,13 +198,21 @@ class FakePeople:
                 raise ConditionalCheckFailedException()
         self.rows[Item["user"]] = dict(Item)
     def delete_item(self, Key): self.rows.pop(Key["user"], None)
-    def update_item(self, Key, UpdateExpression, ConditionExpression, ExpressionAttributeNames, ExpressionAttributeValues):
-        """Enough of DynamoDB for the handler: "SET #a = :a, ... [REMOVE #b, ...]", and its two kinds of condition
-        (the row exists, and one named number is absent or not above :before)."""
+    def update_item(self, Key, UpdateExpression, ConditionExpression, ExpressionAttributeNames, ExpressionAttributeValues,
+                    ReturnValues=None):
+        """Enough of DynamoDB for the handler: "SET #a = :a, ... [REMOVE #b, ...]" on a row that exists, and
+        conditions made of attribute_exists / attribute_not_exists / contains / "<=" / "=" with AND, OR, ( )."""
         names, vals, row = ExpressionAttributeNames, ExpressionAttributeValues, self.rows.get(Key["user"])
         assert ConditionExpression.startswith("attribute_exists(#u)")
-        guard = ConditionExpression.split("<=")[0].split("#")[-1].strip()      # the field compared with :before
-        if row is None or row.get(guard, 0) > vals[":before"]:
+        have = row or {}
+        py = ConditionExpression
+        py = re.sub(r"attribute_not_exists\((#\w+)\)", lambda m: f"({names[m[1]]!r} not in have)", py)
+        py = re.sub(r"attribute_exists\((#\w+)\)", lambda m: f"({names[m[1]]!r} in have)", py)
+        py = re.sub(r"contains\((#\w+), (:\w+)\)", lambda m: f"(vals[{m[2]!r}] in (have.get({names[m[1]]!r}) or []))", py)
+        py = re.sub(r"(#\w+) <= (:\w+)", lambda m: f"({names[m[1]]!r} in have and have[{names[m[1]]!r}] <= vals[{m[2]!r}])", py)
+        py = re.sub(r"(#\w+) = (:\w+)", lambda m: f"(have.get({names[m[1]]!r}) == vals[{m[2]!r}])", py)
+        py = py.replace(" AND ", " and ").replace(" OR ", " or ")
+        if not eval(py, {"have": have, "vals": vals}):
             raise ConditionalCheckFailedException()
         sets, _, removes = UpdateExpression[len("SET "):].partition(" REMOVE ")
         for part in sets.split(", "):
@@ -211,6 +220,7 @@ class FakePeople:
             row[names[k]] = vals[v]
         for k in filter(None, removes.split(", ")):
             row.pop(names[k], None)
+        return {"Attributes": dict(row)} if ReturnValues == "ALL_NEW" else {}
     def query(self, KeyConditionExpression, ExpressionAttributeValues, Limit):
         return {"Items": [dict(v) for v in self.rows.values()][:Limit]}
 
@@ -242,7 +252,8 @@ class PeopleTests(unittest.TestCase):
 
     def test_nobody_is_listed_until_they_choose_to_be(self):
         self.assertEqual(self.call("GET", "/people")[1]["people"], [])
-        self.assertEqual(self.call("GET", "/people/me", name="Aqmal")[1], {"username": "Aqmal", "show": False})
+        self.assertEqual(self.call("GET", "/people/me", name="Aqmal")[1],
+                         {"username": "Aqmal", "show": False, "audience": "private", "allow": []})
         self.assertEqual(self.call("PUT", "/people/me", {"show": True}, name="Aqmal")[0], 200)
         self.assertEqual([p["username"] for p in self.call("GET", "/people")[1]["people"]], ["Aqmal"])
         self.assertTrue(self.call("GET", "/people/me", name="Aqmal")[1]["show"])
@@ -252,6 +263,85 @@ class PeopleTests(unittest.TestCase):
         self.call("PUT", "/people/me", {"show": False}, name="Aqmal")
         self.assertEqual(self.call("GET", "/people")[1]["people"], [])
         self.assertEqual(h._people.rows, {})
+
+    # ---- who sees me: private (not shown), selected (the people I name), anyone ----
+
+    def names(self, viewer=None):
+        return sorted(p["username"] for p in self.call("GET", "/people", name=viewer)[1]["people"])
+
+    def test_selected_people_see_me_and_nobody_else_does(self):
+        for name in ("Hakim", "lina"):
+            h._idp.tokens[tok(name)] = name
+        code, me, _ = self.call("PUT", "/people/me", {"show": True, "audience": "selected", "allow": ["Sara_99", "hakim"]}, name="Aqmal")
+        self.assertEqual((code, me), (200, {"username": "Aqmal", "show": True, "audience": "selected", "allow": ["Sara_99", "hakim"]}))
+        self.assertEqual(self.names(), [])                       # the public list (and the web page)
+        self.assertEqual(self.names("sara_99"), ["Aqmal"])       # selected, whatever the capitals
+        self.assertEqual(self.names("Hakim"), ["Aqmal"])
+        self.assertEqual(self.names("lina"), [])                 # logged in, but not selected
+        self.assertEqual(self.names("Aqmal"), ["Aqmal"])         # I see myself
+        # the reader function behind CloudFront gives only the public list
+        r = h.people_public(ev("GET", "/api/people"))
+        self.assertEqual(json.loads(r["body"])["people"], [])
+
+    def test_a_personal_list_is_never_kept_and_needs_a_real_token(self):
+        self.call("PUT", "/people/me", {"show": True}, name="Aqmal")
+        self.assertIn("max-age=5", self.call("GET", "/people")[2]["Cache-Control"])
+        self.assertEqual(self.call("GET", "/people", name="sara_99")[2]["Cache-Control"], "no-store")
+        self.assertEqual(self.call("GET", "/people", token="made-up-token-" + "y" * 30)[0], 401)
+
+    def test_switching_between_anyone_selected_and_private(self):
+        self.call("PUT", "/people/me", {"show": True, "audience": "selected", "allow": ["sara_99"]}, name="Aqmal")
+        self.call("PUT", "/people/now", {"state": "running", "category": "Academic", "remaining": 600, "planned": 25}, name="Aqmal")
+        # to anyone: the status stays, and the selected names are remembered
+        me = self.call("PUT", "/people/me", {"show": True, "audience": "anyone"}, name="Aqmal")[1]
+        self.assertEqual((me["audience"], me["allow"]), ("anyone", ["sara_99"]))
+        self.assertEqual(self.names(), ["Aqmal"])
+        self.assertEqual(self.call("GET", "/people")[1]["people"][0]["state"], "running")
+        # back to selected without sending the names again
+        self.call("PUT", "/people/me", {"show": True, "audience": "selected"}, name="Aqmal")
+        self.assertEqual((self.names(), self.names("sara_99")), ([], ["Aqmal"]))
+        # an older app that only says "show": the choice stays as it is
+        self.call("PUT", "/people/me", {"show": True}, name="Aqmal")
+        self.assertEqual(self.names(), [])
+        # private: the row is gone
+        me = self.call("PUT", "/people/me", {"show": False}, name="Aqmal")[1]
+        self.assertEqual((me["show"], me["audience"]), (False, "private"))
+        self.assertEqual(h._people.rows, {})
+
+    def test_a_selected_list_is_checked(self):
+        put = lambda body: self.call("PUT", "/people/me", {"show": True, **body}, name="Aqmal")
+        self.assertEqual(put({"audience": "friends"})[0], 400)
+        self.assertEqual(put({"audience": "selected", "allow": "sara_99"})[0], 400)
+        self.assertEqual(put({"audience": "selected", "allow": ["not a name!"]})[0], 400)
+        self.assertEqual(put({"audience": "selected", "allow": [f"user_{i}" for i in range(h.ALLOW_MAX + 1)]})[0], 400)
+        self.assertEqual(h._people.rows, {})
+        # each name once, and never myself
+        me = put({"audience": "selected", "allow": ["sara_99", "SARA_99", "aqmal", "Hakim"]})[1]
+        self.assertEqual(me["allow"], ["sara_99", "Hakim"])
+        self.assertEqual(h._people.rows["aqmal"]["allow"], ["sara_99", "hakim"])
+
+    def test_only_someone_i_am_shown_to_can_nudge_me(self):
+        h._idp.tokens[tok("lina")] = "lina"
+        self.call("PUT", "/people/me", {"show": True, "audience": "selected", "allow": ["sara_99"]}, name="Aqmal")
+        self.call("PUT", "/people/me", {"show": True}, name="sara_99")
+        self.call("PUT", "/people/me", {"show": True}, name="lina")
+        # lina cannot see Aqmal: for her, Aqmal is not in the list at all
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "Aqmal", "kind": 0}, name="lina")[:2],
+                         (404, {"error": "not in the list"}))
+        self.assertNotIn("nudgeFrom", h._people.rows["aqmal"])
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "Aqmal", "kind": 1}, name="sara_99")[0], 200)
+        mine = [p for p in self.call("GET", "/people", name="Aqmal")[1]["people"] if p["username"] == "Aqmal"][0]
+        self.assertEqual((mine["nudge"]["from"], mine["nudge"]["kind"]), ("sara_99", 1))
+
+    def test_a_nudge_does_not_show_a_selected_sender_to_the_public(self):
+        self.call("PUT", "/people/me", {"show": True, "audience": "selected", "allow": []}, name="Aqmal")
+        self.call("PUT", "/people/me", {"show": True}, name="sara_99")
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 2}, name="Aqmal")[0], 200)
+        public = self.call("GET", "/people")[1]["people"]
+        self.assertEqual([p["username"] for p in public], ["sara_99"])
+        self.assertNotIn("nudge", public[0])                    # anyone looking: no sender's name
+        hers = self.call("GET", "/people", name="sara_99")[1]["people"][0]
+        self.assertEqual(hers["nudge"]["from"], "Aqmal")         # the one nudged still sees who it was
 
     def test_changes_need_a_token_cognito_accepts(self):
         for method, path, body in (("GET", "/people/me", None), ("PUT", "/people/me", {"show": True}),
