@@ -41,10 +41,12 @@ final class MenuBar: NSObject, NSMenuDelegate {
     private var item: NSStatusItem?
     private let dataFolder: URL
     let share: ShareManager?
+    let account: AccountManager?        // the optional log in and the People list
 
     init(dataFolder: URL) {
         self.dataFolder = dataFolder
         self.share = shareAPI.map { ShareManager(api: $0, dataFolder: dataFolder) }
+        self.account = shareAPI.map { AccountManager(api: $0, dataFolder: dataFolder) }
     }
 
     func install() {
@@ -87,6 +89,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
             }
             if let err = share.lastError { note(menu, err) }
         }
+        addPeopleMenu(menu)
         menu.addItem(.separator())
         addPrayerMenu(menu)
         add(menu, "Show Data Folder", #selector(showData))
@@ -126,6 +129,162 @@ final class MenuBar: NSObject, NSMenuDelegate {
         NSWorkspace.shared.open(u)
     }
     @objc private func showData() { NSWorkspace.shared.activateFileViewerSelecting([dataFolder]) }
+
+    // MARK: People (an optional account; the list itself is the People tab in the notch)
+
+    private func addPeopleMenu(_ menu: NSMenu) {
+        guard let account else { return }
+        menu.addItem(.separator())
+        guard let name = account.username else {
+            add(menu, "People: Log In or Sign Up…", #selector(openLogIn))
+            return
+        }
+        note(menu, "People: logged in as \(name)")
+        check(menu, "Show Me to Others", #selector(toggleShowMe), on: account.show)
+        add(menu, "Open the People Web Page", #selector(openPeoplePage))
+        add(menu, "Log Out", #selector(logOut))
+        add(menu, "Delete My Account…", #selector(deleteAccount))
+    }
+
+    // A small form in an alert: labelled fields, and which button was pressed
+    private func ask(_ title: String, _ text: String, fields: [(hint: String, value: String, secret: Bool)], buttons: [String]) -> (button: Int, values: [String]) {
+        let boxes: [NSTextField] = fields.map { f in
+            let box: NSTextField = f.secret ? NSSecureTextField(string: f.value) : NSTextField(string: f.value)
+            box.placeholderString = f.hint
+            box.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+            return box
+        }
+        let stack = NSStackView(views: boxes)
+        stack.orientation = .vertical
+        stack.spacing = 6
+        stack.frame = NSRect(x: 0, y: 0, width: 280, height: CGFloat(boxes.count) * 30 - 6)
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = text
+        if !boxes.isEmpty { alert.accessoryView = stack; alert.window.initialFirstResponder = boxes[0] }
+        for (i, box) in boxes.enumerated().dropLast() { box.nextKeyView = boxes[i + 1] }
+        buttons.forEach { alert.addButton(withTitle: $0) }
+        NSApp.activate(ignoringOtherApps: true)
+        let pressed = alert.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
+        return (pressed, boxes.map(\.stringValue))
+    }
+
+    private func words(_ error: Error) -> String { (error as? AccountProblem)?.text ?? "That did not work. Try again." }
+
+    @objc private func openLogIn() { logIn(name: "", problem: nil) }
+
+    private func logIn(name: String, problem: String?) {
+        guard let account else { return }
+        let r = ask("Log in to KaizeNotch", problem ?? "See who is focusing right now, and be seen if you choose to. An account is optional: KaizeNotch works the same without one.",
+                    fields: [("Username or email", name, false), ("Password", "", true)],
+                    buttons: ["Log In", "Sign Up…", "Forgot Password…", "Cancel"])
+        let (who, password) = (r.values[0], r.values[1])
+        switch r.button {
+        case 0:
+            Task {
+                do {
+                    if try await account.logIn(name: who, password: password) == .needsCode {
+                        self.confirmCode(username: who, password: password, problem: "Your email is not confirmed yet.")
+                    } else { self.welcome() }
+                } catch { self.logIn(name: who, problem: self.words(error)) }
+            }
+        case 1: signUp(username: who.contains("@") ? "" : who, email: who.contains("@") ? who : "", problem: nil)
+        case 2: forgot(name: who)
+        default: break
+        }
+    }
+
+    private func signUp(username: String, email: String, problem: String?) {
+        guard let account else { return }
+        let r = ask("Sign up for KaizeNotch", problem ?? "The username is 3 to 20 letters, digits or _. Others see it only if you switch Show Me on. The email gets a code now, and resets a forgotten password.",
+                    fields: [("Username", username, false), ("Email", email, false), ("Password: 8 or more, with a small letter and a digit", "", true)],
+                    buttons: ["Create Account", "Back", "Cancel"])
+        let (user, mail, password) = (r.values[0].trimmingCharacters(in: .whitespaces), r.values[1].trimmingCharacters(in: .whitespaces), r.values[2])
+        switch r.button {
+        case 0:
+            Task {
+                do {
+                    try await account.signUp(username: user, email: mail, password: password)
+                    self.confirmCode(username: user, password: password, problem: nil)
+                } catch { self.signUp(username: user, email: mail, problem: self.words(error)) }
+            }
+        case 1: logIn(name: user, problem: nil)
+        default: break
+        }
+    }
+
+    // The code from the email; then straight in, when the password is still at hand
+    private func confirmCode(username: String, password: String, problem: String?) {
+        guard let account else { return }
+        let r = ask("Type the code from your email", problem ?? "We sent a code to your email. Type it here to finish.",
+                    fields: [("Code", "", false)], buttons: ["Confirm", "Send Again", "Cancel"])
+        switch r.button {
+        case 0:
+            Task {
+                do {
+                    try await account.confirm(username: username, code: r.values[0])
+                    if try await account.logIn(name: username, password: password) == .done { self.welcome() }
+                } catch { self.confirmCode(username: username, password: password, problem: self.words(error)) }
+            }
+        case 1:
+            Task {
+                do { try await account.resend(username: username); self.confirmCode(username: username, password: password, problem: "A new code is on its way.") }
+                catch { self.confirmCode(username: username, password: password, problem: self.words(error)) }
+            }
+        default: break
+        }
+    }
+
+    private func forgot(name: String) {
+        guard let account else { return }
+        Task {
+            do { try await account.forgot(name: name); self.resetPassword(name: name, problem: nil) }
+            catch { self.logIn(name: name, problem: self.words(error)) }
+        }
+    }
+
+    private func resetPassword(name: String, problem: String?) {
+        guard let account else { return }
+        let r = ask("Reset your password", problem ?? "If that account exists, a code is on its way to its email. Type it with a new password.",
+                    fields: [("Code", "", false), ("New password: 8 or more, with a small letter and a digit", "", true)], buttons: ["Save Password", "Cancel"])
+        guard r.button == 0 else { return }
+        Task {
+            do {
+                try await account.reset(name: name, code: r.values[0], password: r.values[1])
+                self.logIn(name: name, problem: "Password changed. Log in with the new one.")
+            } catch { self.resetPassword(name: name, problem: self.words(error)) }
+        }
+    }
+
+    private func welcome() {
+        guard let name = account?.username else { return }
+        tell("Logged in as \(name)", "Hover the notch: there is now a People tab beside your categories. You are hidden until you switch Show Me on.")
+    }
+
+    @objc private func toggleShowMe() {
+        guard let account else { return }
+        let on = !account.show
+        if on {
+            let r = ask("Show me to others?", "Others will see your username, whether you are focusing, the category and the time left. Never the activity's name. The list is public: it is also on a web page. You can switch it off any time.",
+                        fields: [], buttons: ["Show Me", "Cancel"])
+            guard r.button == 0 else { return }
+        }
+        Task {
+            do { try await account.setShow(on); NotchController.shared.tellNowAgain() }
+            catch { self.tell("Could not change Show Me", self.words(error)) }
+        }
+    }
+    @objc private func openPeoplePage() { if let u = account?.peoplePage { NSWorkspace.shared.open(u) } }
+    @objc private func logOut() { Task { await account?.logOut() } }
+    @objc private func deleteAccount() {
+        guard let account, let name = account.username else { return }
+        let r = ask("Delete the account \(name)?", "The account is removed for good, and you leave the People list. Your sessions and habits on this Mac are not touched.",
+                    fields: [], buttons: ["Cancel", "Delete Account"])
+        guard r.button == 1 else { return }
+        Task {
+            do { try await account.deleteAccount() } catch { self.tell("Could not delete the account", self.words(error)) }
+        }
+    }
 
     // MARK: Start at Login (the plist work and the decisions are in NotchCore/LoginItem.swift)
 
@@ -329,8 +488,11 @@ MainActor.assumeIsolated {
     let config = NotchConfig(dataFolder: folder, onReportNeeded: {
         MainActor.assumeIsolated { menuBar.dataChanged() }   // NotchCore calls this on the main thread
     }, onNowChanged: { status in
-        MainActor.assumeIsolated { menuBar.share?.now(status) }   // the shared page shows it within seconds
-    })
+        MainActor.assumeIsolated {
+            menuBar.share?.now(status)     // the shared page shows it within seconds
+            menuBar.account?.now(status)   // and the People list, for someone who is shown (never the activity's name)
+        }
+    }, people: menuBar.account)
     menuBar.share?.now(.idle)   // nothing is running yet: clear a status left behind if the app was closed mid-session
     NotchController.shared.start(config: config)
     // A share that was on when the app last quit: catch up with anything new (data copied in, or

@@ -2,7 +2,7 @@ import Foundation
 
 // The version of this release, in one place: the menu bar shows it and the share service is told it.
 public enum AppVersion {
-    public static let current = "0.4.1"
+    public static let current = "0.4.2"
 
     // "0.3.10" is newer than "0.3.9": compared number by number, not as text. A leading v is allowed.
     // Anything that is not numbers and dots is never newer.
@@ -27,11 +27,13 @@ public struct NowStatus: Sendable, Equatable {
     public var name: String?
     public var detail: String?      // the choice picked, e.g. which prayer
     public var color: String?       // the category's colour, "#rrggbb"
+    public var category: String?    // the category's name (the People list shows this, never the activity's name)
     public var remaining: Double    // seconds left when this was made
     public var planned: Double      // minutes
 
-    public init(state: String, name: String? = nil, detail: String? = nil, color: String? = nil, remaining: Double = 0, planned: Double = 0) {
-        self.state = state; self.name = name; self.detail = detail; self.color = color; self.remaining = remaining; self.planned = planned
+    public init(state: String, name: String? = nil, detail: String? = nil, color: String? = nil, category: String? = nil, remaining: Double = 0, planned: Double = 0) {
+        self.state = state; self.name = name; self.detail = detail; self.color = color; self.category = category
+        self.remaining = remaining; self.planned = planned
     }
     public static let idle = NowStatus(state: "idle")
 }
@@ -46,11 +48,15 @@ public struct NotchConfig: Sendable {
     // Called (on the main thread) when a session starts, pauses, resumes, stops or a break begins or
     // ends, and every 30 seconds while one runs. KaizeNotch sends it to the shared report page.
     public var onNowChanged: (@Sendable (NowStatus) -> Void)?
+    // The optional account and People list (KaizeNotch passes one; nil = no People tab).
+    public var people: AccountManager?
 
-    public init(dataFolder: URL, onReportNeeded: (@Sendable () -> Void)? = nil, onNowChanged: (@Sendable (NowStatus) -> Void)? = nil) {
+    public init(dataFolder: URL, onReportNeeded: (@Sendable () -> Void)? = nil, onNowChanged: (@Sendable (NowStatus) -> Void)? = nil,
+                people: AccountManager? = nil) {
         self.dataFolder = dataFolder
         self.onReportNeeded = onReportNeeded
         self.onNowChanged = onNowChanged
+        self.people = people
     }
 
     // ~/Library/Application Support/KaizeNotch: the normal place for an installed Mac app's data.
