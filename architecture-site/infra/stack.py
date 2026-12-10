@@ -21,7 +21,7 @@ CACHE = "public, max-age=60, s-maxage=86400"
 
 
 class ArchitectureSiteStack(Stack):
-    def __init__(self, scope: Construct, cid: str, *, github_repo, github_oidc_provider_arn=None, **kw):
+    def __init__(self, scope: Construct, cid: str, *, github_subject, github_oidc_provider_arn=None, **kw):
         super().__init__(scope, cid, **kw)
 
         bucket = s3.Bucket(self, "Files",
@@ -74,7 +74,7 @@ class ArchitectureSiteStack(Stack):
                         assumed_by=iam.FederatedPrincipal(
                             provider_arn,
                             conditions={"StringEquals": {f"{GITHUB}:aud": "sts.amazonaws.com",
-                                                         f"{GITHUB}:sub": f"repo:{github_repo}:ref:refs/heads/main"}},
+                                                         f"{GITHUB}:sub": f"{github_subject}:ref:refs/heads/main"}},
                             assume_role_action="sts:AssumeRoleWithWebIdentity"),
                         max_session_duration=Duration.hours(1),
                         description="GitHub workflow of the main branch: upload the architecture site")
