@@ -45,7 +45,7 @@ li.idle .name{color:var(--ink2);font-weight:500}
   <h1>People</h1>
   <p class="sum" id="sum" aria-live="polite">Loading…</p>
   <div id="lists"></div>
-  <p class="note">Only people who switched on “Show me” in KaizeNotch are here, with their username and the category they are focusing on. Nobody's activity names, times of day or reports are shown.</p>
+  <p class="note">Only people who switched on “Show me” in KaizeNotch are here, with their username and the category they are focusing on, and the activity's name if they chose to show it. Nobody's times of day or reports are shown.</p>
 </main>
 <script>
 (() => {
@@ -94,7 +94,8 @@ li.idle .name{color:var(--ink2);font-weight:500}
     li.appendChild(who);
     const txt = el("div", "txt");
     txt.appendChild(el("div", "name", p.username || ""));
-    const cat = p.category ? " · " + p.category : "";
+    // "Personal · Eat": the activity's name is there only if its owner chose to show it
+    const cat = (p.category ? " · " + p.category : "") + (typeof p.activity === "string" && p.activity ? " · " + p.activity : "");
     txt.appendChild(el("div", "what", st.state === "running" ? "Focusing" + cat : st.state === "break" ? "On a break"
       : st.state === "paused" ? "Paused" + cat : "Not focusing right now"));
     li.appendChild(txt);
