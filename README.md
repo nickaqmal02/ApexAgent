@@ -31,6 +31,13 @@ To update: the timer icon in the menu bar → **Check for Updates…** (or **Upd
 version is out) copies the Homebrew command to paste in Terminal. KaizeNotch asks GitHub once, at start,
 which version is the newest; nothing about you is sent.
 
+### The report
+
+**Open My Report** opens the report in your browser. At its top right you choose the look, and your
+browser remembers it: **Kaizen** or **Notion** style, and Auto, Light or Dark. **New quote** (Habits tab)
+fetches another quote from a free quotes service only when you press it. On the Activities tab, **Play**
+replays the activity map with sparks, at the speed you pick.
+
 ### Share your report on the web (off until you turn it on)
 
 The timer icon in the menu bar → **Share My Report on the Web…** gives you a private link to open on
@@ -73,8 +80,7 @@ Categories: Academic, Health, Soul and Personal are built in. Add your own with 
 Tests: `./scripts/test.sh` (this Mac has only the Command Line Tools). CI runs `swift build` and `swift test` on GitHub's macOS runner
 (`.github/workflows/ci.yml`). Reviewer agents for Claude Code are in `.claude/agents/` (`swift-reviewer`, `aws-cost-guard`).
 
-Not done yet for KaizeNotch: the habit report is still built by `scripts/study_report.py` (ApexAgent only), and launch at login
-needs a real `.app` bundle.
+Start at Login is a menu item (a launch agent; a signed `.app` bundle is not needed for it).
 
 ## How to Use
 
