@@ -74,7 +74,8 @@ npx -y aws-cdk@2.1148.0 destroy
   selected (`{show: true, audience: "selected", allow: [usernames]}`, at most 50) or anyone
   (`audience: "anyone"`). The public list and the web page hold only "anyone" people. `GET /people`
   with a log in is that person's own view: it adds the people who selected them, and is never cached.
-  Only someone a person is shown to can nudge them; a nudge from a "selected" sender is seen by the
+  Only someone a person is shown to can nudge them (a nudge is two numbers: which of the fixed messages
+  and which of the fixed sounds); a nudge from a "selected" sender is seen by the
   one nudged, not by the public.
 - **A new username**: `PUT /people/name {username}` (and `DELETE /people/name` to go back). Cognito
   cannot change a username, so the account keeps its first one (it still logs in with it, or with

@@ -13,7 +13,8 @@ People (accounts are optional; they live in a Cognito user pool, never here)
   PUT  /people/now  (Bearer Cognito access token)  what this person is doing now (only while shown);
                                                    "activity" (its name) only if their app sends it
   PUT  /people/name (Bearer Cognito access token)  {username}: a new username (DELETE: back to the first one)
-  POST /people/nudge (Bearer Cognito access token) {to, kind}: one of a few fixed messages to someone shown
+  POST /people/nudge (Bearer Cognito access token) {to, kind, sound?}: one of a few fixed messages, with one
+                                                   of a few fixed sounds, to someone shown
   The same routes also answer under /api/ (the web page asks through CloudFront, which adds that prefix).
 
 Design notes (docs/architecture/share-v1-architecture.html):
@@ -67,6 +68,7 @@ USERNAME_MIN, USERNAME_MAX = 3, 20
 AUDIENCES = ("anyone", "selected")   # who sees someone who is shown; "private" is simply not being shown
 ALLOW_MAX = 50                      # how many people a "selected" list may name
 NUDGE_KINDS = 4
+NUDGE_SOUNDS = 6                    # ...and one of a few fixed sounds, also by number (the apps hold the sounds)
 NUDGE_SECONDS_PER_PERSON = 30       # one person gets at most one nudge in this time, from anyone
 NUDGE_SECONDS_PER_SENDER = 10       # and one sender waits this long between nudges
 NUDGE_SHOWN_SECONDS = 600           # a nudge is in the list this long, then it is old news
@@ -418,7 +420,8 @@ def public_person(item, viewer=None):
     at = int(item.get("nudgeAt", 0))
     mine = bool(viewer) and viewer.lower() == item.get("user")
     if item.get("nudgeFrom") and time.time() - at < NUDGE_SHOWN_SECONDS and (mine or item.get("nudgePublic", True)):
-        out["nudge"] = {"from": item["nudgeFrom"], "at": at, "kind": int(item.get("nudgeKind", 0))}
+        out["nudge"] = {"from": item["nudgeFrom"], "at": at, "kind": int(item.get("nudgeKind", 0)),
+                        "sound": int(item.get("nudgeSound", 0))}
     return out
 
 
@@ -665,8 +668,11 @@ def people_nudge(event, headers):
         data = json.loads(body_bytes(event)[:300])
     except ValueError:
         data = None
-    to, kind = (data.get("to"), data.get("kind", 0)) if isinstance(data, dict) else (None, None)
-    if not valid_username(to) or isinstance(kind, bool) or not isinstance(kind, int) or not 0 <= kind < NUDGE_KINDS:
+    to, kind, sound = (data.get("to"), data.get("kind", 0), data.get("sound", 0)) if isinstance(data, dict) else (None, None, None)
+
+    def one_of(n, top):
+        return isinstance(n, int) and not isinstance(n, bool) and 0 <= n < top
+    if not valid_username(to) or not one_of(kind, NUDGE_KINDS) or not one_of(sound, NUDGE_SOUNDS):
         return reply(400, {"error": "not a nudge"})
     if to.lower() == name.lower():
         return reply(400, {"error": "that is you"})
@@ -688,13 +694,13 @@ def people_nudge(event, headers):
     # Others see the nudge in the list only if the sender is shown to anyone.
     try:
         people.update_item(Key=person_key(to),
-                           UpdateExpression="SET #nudgeFrom = :from, #nudgeAt = :at, #nudgeKind = :kind, #nudgePublic = :public",
+                           UpdateExpression="SET #nudgeFrom = :from, #nudgeAt = :at, #nudgeKind = :kind, #nudgeSound = :sound, #nudgePublic = :public",
                            ConditionExpression="attribute_exists(#u) AND (attribute_not_exists(#nudgeAt) OR #nudgeAt <= :before)"
                                                " AND (attribute_not_exists(#audience) OR #audience = :anyone OR contains(#allow, :me))",
                            ExpressionAttributeNames={"#u": "user", "#nudgeFrom": "nudgeFrom", "#nudgeAt": "nudgeAt",
-                                                     "#nudgeKind": "nudgeKind", "#nudgePublic": "nudgePublic",
+                                                     "#nudgeKind": "nudgeKind", "#nudgeSound": "nudgeSound", "#nudgePublic": "nudgePublic",
                                                      "#audience": "audience", "#allow": "allow"},
-                           ExpressionAttributeValues={":from": name, ":at": at, ":kind": kind,
+                           ExpressionAttributeValues={":from": name, ":at": at, ":kind": kind, ":sound": sound,
                                                       ":public": sender.get("audience", "anyone") == "anyone",
                                                       ":before": at - NUDGE_SECONDS_PER_PERSON,
                                                       ":anyone": "anyone", ":me": name.lower()})

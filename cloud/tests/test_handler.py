@@ -447,6 +447,15 @@ class PeopleTests(unittest.TestCase):
         self.assertEqual((n["from"], n["kind"]), ("Aqmal", 2))
         self.assertNotIn("nudge", self.person("Aqmal"))
 
+    def test_a_nudge_carries_the_sound_its_sender_chose(self):
+        self.both_shown()
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 1, "sound": 4}, name="Aqmal")[0], 200)
+        self.assertEqual(self.person("sara_99")["nudge"]["sound"], 4)
+        for bad in (h.NUDGE_SOUNDS, -1, "tada.wav", True, 1.5):
+            self.assertEqual(self.call("POST", "/people/nudge", {"to": "Aqmal", "kind": 1, "sound": bad}, name="sara_99")[0], 400)
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "Aqmal", "kind": 1}, name="sara_99")[0], 200)   # an older app
+        self.assertEqual(self.person("Aqmal")["nudge"]["sound"], 0)
+
     def test_a_nudge_is_a_number_never_words(self):
         self.both_shown()
         for body in ({"to": "sara_99", "kind": 99}, {"to": "sara_99", "kind": "you are bad"}, {"to": "sara_99", "kind": True},
