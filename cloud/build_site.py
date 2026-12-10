@@ -15,6 +15,10 @@ SRC = ROOT / "scripts" / "study_report_template.html"
 OUT = Path(__file__).resolve().parent / "site" / "app" / "index.html"
 
 LOADER = """<script>
+// The viewer's chosen theme (the switch in the page keeps it in this browser) is put on before the
+// report is fetched, so the page is not drawn in the other theme while the data is on its way.
+try { const v = localStorage.getItem("kaizenotch-report-theme"); if (v === "light" || v === "dark") document.documentElement.setAttribute("data-theme", v); } catch (_) {}
+try { if (localStorage.getItem("kaizenotch-report-style") === "notion") document.documentElement.setAttribute("data-style", "notion"); } catch (_) {}
 (async () => {
   const id = location.pathname.split("/").filter(Boolean).pop() || "";
   let data = null, loaded = "";
@@ -97,6 +101,10 @@ LOADER = """<script>
 </script>"""
 
 
+# The one outside address the page may ask: the quotes service behind "New quote" (see the template)
+QUOTES_API = "https://api.quotable.kurokeita.dev"
+
+
 def _hash(script_text):
     return "'sha256-" + base64.b64encode(hashlib.sha256(script_text.encode()).digest()).decode() + "'"
 
@@ -107,7 +115,8 @@ def _hash(script_text):
 def _policy(loader_text, main_text):
     return ("default-src 'none'; "
             f"script-src {_hash(loader_text)} {_hash(main_text)}; "
-            "style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; "
+            "style-src 'unsafe-inline'; img-src 'self' data:; "
+            f"connect-src 'self' {QUOTES_API}; "   # the "New quote" button asks this one site, nothing else
             "base-uri 'none'; form-action 'none'")
 
 

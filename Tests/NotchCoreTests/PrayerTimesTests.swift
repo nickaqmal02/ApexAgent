@@ -71,6 +71,6 @@ private func hhmm(_ list: [Double?]) -> [String] {
     #expect(study.showsStatus)
     study.updatePrayer(now: next.at.addingTimeInterval(60))
     #expect(study.prayer?.soon == false)
-    study.hidePrayer()
+    study.hidePrayer(now: next.at.addingTimeInterval(60))   // at the test's own time, not the real clock's
     #expect(study.prayer == nil)
 }

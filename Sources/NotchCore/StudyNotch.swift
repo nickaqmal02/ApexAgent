@@ -550,9 +550,9 @@ final class StudyModel: ObservableObject {
         updatePrayer()
     }
 
-    func hidePrayer() {
+    func hidePrayer(now: Date = Date()) {
         if let p = prayer { prayerDismissed = p.key }
-        updatePrayer()
+        updatePrayer(now: now)
     }
 
     // Start the prayer's own timer (Pray · Asar), or tick it as already prayed
