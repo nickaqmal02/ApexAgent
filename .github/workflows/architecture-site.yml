@@ -1,0 +1,63 @@
+# The architecture site (architecture-site/): checked on every change, and uploaded to S3 and refreshed
+# in CloudFront when a change reaches main. GitHub logs in to AWS with a short-lived role
+# (architecture-site/infra/stack.py); no AWS key is stored here.
+name: Architecture site
+
+on:
+  push:
+    branches: [main]
+    paths: ["architecture-site/**", ".github/workflows/architecture-site.yml"]
+  pull_request:
+    paths: ["architecture-site/**", ".github/workflows/architecture-site.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: architecture-site-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}   # never stop an upload half way
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: The scripts are valid JavaScript
+        run: |
+          node --check architecture-site/site/app.js
+          node --check architecture-site/site/data.js
+      - name: The diagrams and pages are consistent, with nothing private in them
+        run: node architecture-site/check.js
+
+  upload:
+    needs: check
+    # only from main, and only once the stack exists (architecture-site/infra/set_ci_vars.sh sets these)
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.ARCH_SITE_ROLE_ARN != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write   # lets this job prove to AWS which repository and branch it is
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to AWS with the upload role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.ARCH_SITE_ROLE_ARN }}
+          aws-region: ap-southeast-1
+          role-session-name: architecture-site-${{ github.run_id }}
+      - name: Upload the files
+        run: >
+          aws s3 sync architecture-site/site "s3://${{ vars.ARCH_SITE_BUCKET }}"
+          --delete --cache-control "public, max-age=60, s-maxage=86400"
+      - name: Refresh CloudFront
+        run: |
+          ID=$(aws cloudfront create-invalidation --distribution-id "${{ vars.ARCH_SITE_DISTRIBUTION }}" --paths "/*" --query Invalidation.Id --output text)
+          aws cloudfront wait invalidation-completed --distribution-id "${{ vars.ARCH_SITE_DISTRIBUTION }}" --id "$ID"
+      - name: The page answers
+        run: |
+          curl -fsS -o page.html "${{ vars.ARCH_SITE_URL }}/"
+          grep -q "KaizeNotch architecture" page.html
+          curl -fsSI "${{ vars.ARCH_SITE_URL }}/" | grep -i "content-security-policy"
