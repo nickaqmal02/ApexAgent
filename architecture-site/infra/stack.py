@@ -81,7 +81,7 @@ class ArchitectureSiteStack(Stack):
         # Least privilege: this bucket's files and this distribution's cache, nothing else
         bucket.grant_read_write(role)
         role.add_to_policy(iam.PolicyStatement(
-            actions=["cloudfront:CreateInvalidation"],
+            actions=["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"],   # refresh, and wait for it
             resources=[f"arn:aws:cloudfront::{self.account}:distribution/{dist.distribution_id}"]))
 
         CfnOutput(self, "SiteUrl", value=f"https://{dist.distribution_domain_name}")
