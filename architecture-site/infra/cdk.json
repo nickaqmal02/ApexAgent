@@ -2,6 +2,6 @@
   "app": "../../cloud/.venv/bin/python app.py",
   "context": {
     "region": "ap-southeast-1",
-    "githubRepo": "nickaqmal02/ApexAgent"
+    "githubSubject": "repo:nickaqmal02@210214439/ApexAgent@1430703496"
   }
 }

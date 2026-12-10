@@ -49,6 +49,17 @@ deploy with it:
 npx -y aws-cdk@2.1148.0 deploy --outputs-file outputs.json -c githubOidcProviderArn=<the ARN>
 ```
 
+`githubSubject` in `infra/cdk.json` is how GitHub names this repository when it logs in (with the
+owner's and repository's permanent ids, so a renamed or re-created repository cannot pass for it).
+It is what this command prints as `sub_claim_prefix`:
+
+```
+gh api repos/nickaqmal02/ApexAgent/actions/oidc/customization/sub
+```
+
+A known provider ARN can be kept in `infra/cdk.context.json` (not committed) as
+`{"githubOidcProviderArn": "<the ARN>"}`, so later deploys need no `-c`.
+
 ## After that: every change uploads itself
 
 `.github/workflows/architecture-site.yml`:
