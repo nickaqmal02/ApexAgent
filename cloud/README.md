@@ -59,3 +59,16 @@ Share My Report on the Web.
 ```
 npx -y aws-cdk@2.1148.0 destroy
 ```
+
+## Accounts and the People list (optional for users)
+
+- **Accounts** live in a Cognito user pool (`Accounts`): username, email, password. The apps talk to
+  Cognito directly with the public client id (`UserPoolClientId` in the deploy output). The pool is
+  kept on `cdk destroy`.
+- **People**: `PUT /people/me {show}` puts a signed-in person in the list or removes them (the row is
+  deleted), `PUT /people/now` saves what they are doing (state, category label and colour, time left:
+  never the activity's name), `GET /people` is the public list. The web page is `<SiteUrl>/people`; it
+  reads `/api/people` through CloudFront, which keeps each answer for 5 seconds.
+- **Removing someone** (an offensive username, for example): delete the user in the Cognito console,
+  then their row in the `People` table.
+- Cognito's own email sender is used: at most 50 emails a day (sign-up and password codes).

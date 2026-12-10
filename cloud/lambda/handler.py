@@ -6,8 +6,19 @@ Routes
   PUT  /now        (Bearer secret, X-Share-Id)     saves data/<shareId>.now.json: what is running right now
   POST /stop       (Bearer secret, X-Share-Id)     revokes the link and deletes its JSON
 
+People (accounts are optional; they live in a Cognito user pool, never here)
+  GET  /people      (public)                       the people who chose to be shown, and what each is doing now
+  GET  /people/me   (Bearer Cognito access token)  {username, show}
+  PUT  /people/me   (Bearer Cognito access token)  {show: true|false}: appear in the list, or leave it
+  PUT  /people/now  (Bearer Cognito access token)  what this person is doing now (only while shown)
+  POST /people/nudge (Bearer Cognito access token) {to, kind}: one of a few fixed messages to someone shown
+  The same routes also answer under /api/ (the web page asks through CloudFront, which adds that prefix).
+
 Design notes (docs/architecture/share-v1-architecture.html):
-- No accounts. The secret is the credential; the table keeps only its hash.
+- Report links need no account. The secret is the credential; the table keeps only its hash.
+- People: who is asking is decided by Cognito (the access token is checked with Cognito itself), never by
+  a name in the request. A person is in the People table only while they choose to be shown: leaving the
+  list deletes the row. Only a username, a state, a category's label and colour, and times are stored.
 - The S3 key comes from the verified share id, never from the request path.
 - Only JSON with the report's top-level keys, under MAX_BYTES, is stored. Nobody can host HTML here.
 - The session list is included only if the client sends it (an owner's choice), at most MAX_SESSIONS rows.
@@ -40,8 +51,27 @@ ID_LENGTH = 12   # 62^12 ≈ 3e21 possible ids
 REGISTERS_PER_IP_PER_DAY = 20
 REGISTERS_PER_DAY = 500
 
+# People: the list is public, so it stays small and plain
+PEOPLE_ROOM = "all"                 # one list for now (the partition key leaves room for groups later)
+PEOPLE_MAX = 200
+MIN_SECONDS_BETWEEN_PEOPLE_NOW = 3
+STATUS_FIELDS = ("state", "updatedAt", "category", "color", "remaining", "planned")
+USERNAME_ALPHABET = set(string.ascii_letters + string.digits + "_")
+USERNAME_MIN, USERNAME_MAX = 3, 20
+# Nudges: a tap on someone in the list. Never free text: the sender picks one of NUDGE_KINDS fixed
+# messages (the apps hold the words), so nobody can be sent something nasty.
+NUDGE_KINDS = 4
+NUDGE_SECONDS_PER_PERSON = 30       # one person gets at most one nudge in this time, from anyone
+NUDGE_SECONDS_PER_SENDER = 10       # and one sender waits this long between nudges
+NUDGE_SHOWN_SECONDS = 600           # a nudge is in the list this long, then it is old news
+TOKEN_CACHE_SECONDS = 300           # how long one warm function trusts a token it has already checked
+TOKEN_CACHE_MAX = 500
+
 _table = None
 _s3 = None
+_people = None
+_idp = None
+_tokens = {}                        # sha256(token) -> (username, checked at)
 
 
 def clients():
@@ -54,12 +84,22 @@ def clients():
     return _table, _s3
 
 
+def people_clients():
+    """The People table and the Cognito client, created on first use (tests replace them with fakes)."""
+    global _people, _idp
+    if _people is None:
+        import boto3
+        _people = boto3.resource("dynamodb").Table(os.environ["PEOPLE_TABLE"])
+        _idp = boto3.client("cognito-idp")
+    return _people, _idp
+
+
 def sha256(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-def reply(status, body=None):
-    return {"statusCode": status, "headers": {"Content-Type": "application/json", "Cache-Control": "no-store"},
+def reply(status, body=None, cache="no-store"):
+    return {"statusCode": status, "headers": {"Content-Type": "application/json", "Cache-Control": cache},
             "body": json.dumps(body if body is not None else {})}
 
 
@@ -72,7 +112,10 @@ def log(route, share_id, status, started):
 def handler(event, context=None):
     started = time.time()
     http = event.get("requestContext", {}).get("http", {})
-    route = f'{http.get("method", "")} {event.get("rawPath", "")}'
+    path = event.get("rawPath", "")
+    if path.startswith("/api/"):          # through CloudFront
+        path = path[len("/api"):]
+    route = f'{http.get("method", "")} {path}'
     headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
     share_id = headers.get("x-share-id", "")
     try:
@@ -84,6 +127,16 @@ def handler(event, context=None):
             res = now(event, headers, share_id)
         elif route == "POST /stop":
             res = stop(headers, share_id)
+        elif route == "GET /people":
+            res = people_list()
+        elif route == "GET /people/me":
+            res = people_me(headers)
+        elif route == "PUT /people/me":
+            res = people_set(event, headers)
+        elif route == "PUT /people/now":
+            res = people_now(event, headers)
+        elif route == "POST /people/nudge":
+            res = people_nudge(event, headers)
         else:
             res = reply(404, {"error": "not found"})
     except Exception as e:   # never leak details to the client
@@ -245,3 +298,221 @@ def stop(headers, share_id):
     s3.delete_object(Bucket=os.environ["BUCKET"], Key=f"data/{share_id}.json")
     s3.delete_object(Bucket=os.environ["BUCKET"], Key=f"data/{share_id}.now.json")
     return reply(200, {"stopped": True})
+
+
+# ---------- People ----------
+
+def valid_username(name):
+    return isinstance(name, str) and USERNAME_MIN <= len(name) <= USERNAME_MAX and all(c in USERNAME_ALPHABET for c in name)
+
+
+def pre_signup(event, context=None):
+    """Cognito's pre sign-up trigger: only plain usernames (letters, digits, _; 3 to 20) get an account.
+    They are shown to other people, on a public page, so nothing else may ever be in one."""
+    if not valid_username(event.get("userName")):
+        raise Exception("Usernames are 3 to 20 letters, digits or _")
+    return event
+
+
+def signed_in(headers):
+    """The username Cognito gives for the Bearer access token, or None. The token is checked by Cognito
+    itself (GetUser), so an expired, revoked or made-up token is refused."""
+    auth = headers.get("authorization", "")
+    if not auth.startswith("Bearer ") or not 20 < len(auth) < 5000:
+        return None
+    token = auth[len("Bearer "):]
+    key, at = sha256(token), time.time()
+    hit = _tokens.get(key)
+    if hit and at - hit[1] < TOKEN_CACHE_SECONDS:
+        return hit[0]
+    _, idp = people_clients()
+    try:
+        name = idp.get_user(AccessToken=token).get("Username")
+    except Exception as e:
+        if type(e).__name__ in ("NotAuthorizedException", "UserNotFoundException", "UserNotConfirmedException",
+                                "PasswordResetRequiredException", "InvalidParameterException", "ParamValidationError"):
+            return None
+        raise
+    if not valid_username(name):
+        return None
+    if len(_tokens) >= TOKEN_CACHE_MAX:
+        _tokens.clear()
+    _tokens[key] = (name, at)
+    return name
+
+
+def person_key(name):
+    return {"room": PEOPLE_ROOM, "user": name.lower()}
+
+
+def public_person(item):
+    """What anyone may see of one row: nothing but these fields."""
+    out = {"username": item.get("username", ""), "state": item.get("state", "idle"),
+           "updatedAt": int(item.get("updatedAt", 0))}
+    if out["state"] != "idle":
+        for k in ("category", "color"):
+            if item.get(k):
+                out[k] = item[k]
+        for k in ("remaining", "planned"):
+            if item.get(k) is not None:
+                out[k] = int(item[k])
+    # the newest nudge, while it is fresh: who tapped them, when, and which of the fixed messages
+    at = int(item.get("nudgeAt", 0))
+    if item.get("nudgeFrom") and time.time() - at < NUDGE_SHOWN_SECONDS:
+        out["nudge"] = {"from": item["nudgeFrom"], "at": at, "kind": int(item.get("nudgeKind", 0))}
+    return out
+
+
+def people_list():
+    people, _ = people_clients()
+    res = people.query(KeyConditionExpression="room = :r", ExpressionAttributeValues={":r": PEOPLE_ROOM},
+                       Limit=PEOPLE_MAX)
+    rows = [public_person(i) for i in res.get("Items", [])]
+    # a few seconds in CloudFront and browsers: many viewers cost one read
+    return reply(200, {"people": rows, "now": int(time.time())}, cache="public, max-age=5")
+
+
+def people_public(event, context=None):
+    """The whole of the PeopleList function (behind CloudFront at /api/people): the public list, nothing else."""
+    started = time.time()
+    http = event.get("requestContext", {}).get("http", {})
+    try:
+        ok = http.get("method") in ("GET", "HEAD") and event.get("rawPath", "") in ("/api/people", "/people")
+        res = people_list() if ok else reply(404, {"error": "not found"})
+    except Exception as e:
+        print(json.dumps({"route": "people list", "error": type(e).__name__}))
+        res = reply(500, {"error": "internal"})
+    log("GET /api/people", "", res["statusCode"], started)
+    return res
+
+
+def people_me(headers):
+    name = signed_in(headers)
+    if not name:
+        return reply(401, {"error": "sign in again"})
+    people, _ = people_clients()
+    shown = bool(people.get_item(Key=person_key(name)).get("Item"))
+    return reply(200, {"username": name, "show": shown})
+
+
+def people_set(event, headers):
+    name = signed_in(headers)
+    if not name:
+        return reply(401, {"error": "sign in again"})
+    try:
+        data = json.loads(body_bytes(event)[:200])
+    except ValueError:
+        data = None
+    if not isinstance(data, dict) or not isinstance(data.get("show"), bool):
+        return reply(400, {"error": "show must be true or false"})
+    people, _ = people_clients()
+    if data["show"]:
+        try:   # keep what is there if they are already shown
+            people.put_item(Item={**person_key(name), "username": name, "state": "idle",
+                                  "updatedAt": int(time.time()), "lastNow": 0},
+                            ConditionExpression="attribute_not_exists(#u)", ExpressionAttributeNames={"#u": "user"})
+        except Exception as e:
+            if not is_conditional_failure(e):
+                raise
+    else:
+        people.delete_item(Key=person_key(name))
+    return reply(200, {"username": name, "show": data["show"]})
+
+
+def clean_person_now(data):
+    """Only the known fields, each checked. The activity's own name is never taken: only its category."""
+    if not isinstance(data, dict) or data.get("state") not in NOW_STATES:
+        return None
+    out = {"state": data["state"], "updatedAt": int(time.time())}
+    if out["state"] == "idle":
+        return out
+
+    def number(key, top):
+        v = data.get(key)
+        return int(max(0, min(top, v))) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+    category, color = data.get("category"), data.get("color")
+    fields = {"category": category[:24] if isinstance(category, str) and category else None,
+              "color": color if isinstance(color, str) and len(color) == 7 and color[0] == "#"
+              and all(c in string.hexdigits for c in color[1:]) else None,
+              "remaining": number("remaining", 6 * 3600), "planned": number("planned", 600)}
+    out.update({k: v for k, v in fields.items() if v is not None})
+    return out if "remaining" in out else None
+
+
+def people_now(event, headers):
+    name = signed_in(headers)
+    if not name:
+        return reply(401, {"error": "sign in again"})
+    raw = body_bytes(event)
+    if len(raw) > MAX_NOW_BYTES:
+        return reply(413, {"error": "too large"})
+    try:
+        data = clean_person_now(json.loads(raw))
+    except ValueError:
+        data = None
+    if data is None:
+        return reply(400, {"error": "not a status"})
+    people, _ = people_clients()
+    at = data["updatedAt"]
+    # The status fields are replaced as a whole, in place (anything else on the row, like a nudge,
+    # stays). It only lands on a row that exists (the person is shown), not more often than every few seconds.
+    sets = {"username": name, "lastNow": at, **data}
+    gone = [k for k in STATUS_FIELDS if k not in data]
+    names = {"#u": "user", **{f"#{k}": k for k in list(sets) + gone}}
+    update = "SET " + ", ".join(f"#{k} = :{k}" for k in sets) + (" REMOVE " + ", ".join(f"#{k}" for k in gone) if gone else "")
+    try:
+        people.update_item(Key=person_key(name), UpdateExpression=update,
+                           ConditionExpression="attribute_exists(#u) AND #lastNow <= :before",
+                           ExpressionAttributeNames=names,
+                           ExpressionAttributeValues={":before": at - MIN_SECONDS_BETWEEN_PEOPLE_NOW,
+                                                      **{f":{k}": v for k, v in sets.items()}})
+    except Exception as e:
+        if not is_conditional_failure(e):
+            raise
+        shown = bool(people.get_item(Key=person_key(name)).get("Item"))
+        return reply(429, {"error": "too soon"}) if shown else reply(409, {"error": "not shown"})
+    return reply(200, {"ok": True})
+
+
+def people_nudge(event, headers):
+    """A tap on someone in the list: "study, study!". Both must be shown (the one tapped sees who it was);
+    the message is one of a few fixed ones, by number."""
+    name = signed_in(headers)
+    if not name:
+        return reply(401, {"error": "sign in again"})
+    try:
+        data = json.loads(body_bytes(event)[:300])
+    except ValueError:
+        data = None
+    to, kind = (data.get("to"), data.get("kind", 0)) if isinstance(data, dict) else (None, None)
+    if not valid_username(to) or isinstance(kind, bool) or not isinstance(kind, int) or not 0 <= kind < NUDGE_KINDS:
+        return reply(400, {"error": "not a nudge"})
+    if to.lower() == name.lower():
+        return reply(400, {"error": "that is you"})
+    people, _ = people_clients()
+    at = int(time.time())
+    # the sender: must be shown, and not too often
+    try:
+        people.update_item(Key=person_key(name), UpdateExpression="SET #lastNudge = :at",
+                           ConditionExpression="attribute_exists(#u) AND (attribute_not_exists(#lastNudge) OR #lastNudge <= :before)",
+                           ExpressionAttributeNames={"#u": "user", "#lastNudge": "lastNudge"},
+                           ExpressionAttributeValues={":at": at, ":before": at - NUDGE_SECONDS_PER_SENDER})
+    except Exception as e:
+        if not is_conditional_failure(e):
+            raise
+        shown = bool(people.get_item(Key=person_key(name)).get("Item"))
+        return reply(429, {"error": "too soon"}) if shown else reply(409, {"error": "not shown"})
+    # the one tapped: must be shown, and is left alone for a while after each nudge
+    try:
+        people.update_item(Key=person_key(to), UpdateExpression="SET #nudgeFrom = :from, #nudgeAt = :at, #nudgeKind = :kind",
+                           ConditionExpression="attribute_exists(#u) AND (attribute_not_exists(#nudgeAt) OR #nudgeAt <= :before)",
+                           ExpressionAttributeNames={"#u": "user", "#nudgeFrom": "nudgeFrom", "#nudgeAt": "nudgeAt", "#nudgeKind": "nudgeKind"},
+                           ExpressionAttributeValues={":from": name, ":at": at, ":kind": kind,
+                                                      ":before": at - NUDGE_SECONDS_PER_PERSON})
+    except Exception as e:
+        if not is_conditional_failure(e):
+            raise
+        there = bool(people.get_item(Key=person_key(to)).get("Item"))
+        return reply(429, {"error": "they were just nudged"}) if there else reply(404, {"error": "not in the list"})
+    return reply(200, {"ok": True})

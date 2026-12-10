@@ -138,5 +138,24 @@ def build():
     return OUT
 
 
+PEOPLE_SRC = Path(__file__).resolve().parent / "people_page.html"
+PEOPLE_OUT = OUT.parent / "people.html"
+
+
+# The people page (/people): one small script, named by its hash; it may only ask its own address.
+def build_people():
+    html = PEOPLE_SRC.read_text()
+    assert html.count("<script>") == 1 and html.count("</script>") == 1, "people page: exactly one script"
+    script = html[html.index("<script>") + len("<script>"):html.index("</script>")]
+    head = '<meta charset="utf-8">'
+    assert html.count(head) == 1
+    policy = (f"default-src 'none'; script-src {_hash(script)}; style-src 'unsafe-inline'; "
+              "connect-src 'self'; base-uri 'none'; form-action 'none'")
+    PEOPLE_OUT.parent.mkdir(parents=True, exist_ok=True)
+    PEOPLE_OUT.write_text(html.replace(head, head + f'\n<meta http-equiv="Content-Security-Policy" content="{policy}">'))
+    return PEOPLE_OUT
+
+
 if __name__ == "__main__":
     print(f"wrote {build().relative_to(ROOT)}")
+    print(f"wrote {build_people().relative_to(ROOT)}")

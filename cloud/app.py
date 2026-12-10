@@ -6,6 +6,7 @@ import build_site
 from stack import ShareStack
 
 build_site.build()   # always deploy the page built from the current template
+build_site.build_people()
 
 app = cdk.App()
 ShareStack(app, "StudyNotchShare",
