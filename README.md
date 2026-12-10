@@ -49,6 +49,25 @@ your phone or send to a friend. No account: the link's key is kept in your Keych
   with **Show My Session List** to share habits and totals only.
 - **Stop Sharing** deletes the copy from the server and the link stops working.
 
+### People (an optional account)
+
+The timer icon in the menu bar → **People: Log In or Sign Up…**. An account is optional: everything
+else works the same without one.
+
+- **Sign up** with a username (3 to 20 letters, digits or `_`), an email and a password. A code is
+  sent to the email to confirm it. A forgotten password is reset the same way.
+- **Logged in**, a **People** tab appears in the notch beside your categories. It lists the people
+  who chose to be shown: who is focusing now, on which category, and the time left.
+- **Show me** is off until you switch it on (in the People tab or the menu). Then others see your
+  username, whether you are focusing, the category and the time left: never the activity's name.
+  The list is public (it is also on a web page). Switching it off removes you from the list.
+- **Nudge**: tap someone in the People tab and pick one of four short messages ("Study, study!").
+  It shows beside their notch with your username. Both of you need Show me on; there is no free text.
+- **Log Out** and **Delete My Account…** are in the menu.
+
+The password is never stored. The log in is kept in the macOS Keychain; `account.json` in the data
+folder holds only the username. The same account works in the Windows app.
+
 ### Prayer times (off until you turn them on)
 
 The timer icon in the menu bar → **Prayer Times**: tick **Count Down 10 Minutes Before Each Prayer**,

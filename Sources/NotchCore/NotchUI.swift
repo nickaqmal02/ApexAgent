@@ -101,7 +101,7 @@ final class NotchModel: ObservableObject {
 
     // Left side = padding 12 + pill padding 16 + icon 12 + gap 6 + text + 8 breathing room before the camera
     private var statusLeftNeeded: CGFloat {
-        let text: String? = study.subjectLabel ?? (study.resting ? "Break" : (study.breakOver ? "Break over" : study.justFinished)) ?? study.prayer?.name
+        let text: String? = study.nudge.map { "\($0.from): \($0.text)" } ?? study.subjectLabel ?? (study.resting ? "Break" : (study.breakOver ? "Break over" : study.justFinished)) ?? study.prayer?.name
         guard let text else { return 0 }
         return 12 + 16 + 12 + 6 + ceil((text as NSString).size(withAttributes: [.font: statusFont]).width) + 8
     }
@@ -465,7 +465,7 @@ public final class NotchController {
             notchWidth = right.minX - left.maxX
         }
 
-        let study = StudyModel(store: StudyStore(folder: config.dataFolder), onReportNeeded: config.onReportNeeded, onNowChanged: config.onNowChanged)
+        let study = StudyModel(store: StudyStore(folder: config.dataFolder), onReportNeeded: config.onReportNeeded, onNowChanged: config.onNowChanged, people: config.people)
         let model = NotchModel(notchWidth: notchWidth, notchHeight: notchHeight, study: study)
         let width: CGFloat = notchPanelWidth
         let height: CGFloat = notchHeight + notchPanelExtraHeight
@@ -505,6 +505,8 @@ public final class NotchController {
     public func prayerSettingsChanged() { model?.study.reloadPrayer() }
     public var prayerReminderName: String? { model?.study.prayer?.name }
     public func hidePrayerReminder() { model?.study.hidePrayer() }
+    // The host changed who may see the status (Show Me): say what is running again
+    public func tellNowAgain() { model?.study.tellNow(again: true) }
 
     // The black shape's area on screen (AppKit y grows upward, so the top is screen maxY)
     // Clipped to this screen: a monitor placed above the MacBook starts right at its top edge,

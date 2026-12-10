@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 // Study sessions in the notch: hover the notch, pick a subject, a pomodoro starts,
@@ -373,6 +374,14 @@ final class StudyModel: ObservableObject {
     @Published var justFinished: String? = nil
     // A prayer that is ten minutes away or less (or whose time has just come); nil otherwise
     @Published var prayer: PrayerReminder? = nil
+    // People (optional account): the tab is showing, who was tapped for a nudge, and a nudge that just arrived
+    @Published var onPeople: Bool = false
+    @Published var nudgeTo: String? = nil
+    @Published var nudge: (from: String, text: String)? = nil
+    @Published var peopleNote: String? = nil      // "Sent to sara_99", or why it was not
+    let people: AccountManager?
+    private var peopleWatch: AnyCancellable?
+    private var nudgeToken = 0
 
     // APEX_STUDY_MINUTES (testing) overrides every subject's length
     let testMinutes: Double? = Double(ProcessInfo.processInfo.environment["APEX_STUDY_MINUTES"] ?? "")
@@ -400,8 +409,10 @@ final class StudyModel: ObservableObject {
     private let prayerTestAt: Date? = Double(ProcessInfo.processInfo.environment["KAIZENOTCH_PRAYER_TEST"] ?? "")
         .map { Date().addingTimeInterval($0 * 60) }
 
-    init(store: StudyStore, onReportNeeded: (@Sendable () -> Void)? = nil, onNowChanged: (@Sendable (NowStatus) -> Void)? = nil) {
+    init(store: StudyStore, onReportNeeded: (@Sendable () -> Void)? = nil, onNowChanged: (@Sendable (NowStatus) -> Void)? = nil,
+         people: AccountManager? = nil) {
         self.store = store
+        self.people = people
         self.onReportNeeded = onReportNeeded
         self.onNowChanged = onNowChanged
         StudyCategory.custom = store.loadCategories()
@@ -414,6 +425,9 @@ final class StudyModel: ObservableObject {
         store.saveSubjects(subjects)
         prayerSettings = PrayerSettings.load(folder: store.folder)
         updatePrayer()
+        // the picker redraws when the account changes (logged in or out, the list, Show me)
+        peopleWatch = people?.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        people?.onNudge = { [weak self] from, text in self?.showNudge(from: from, text: text) }
         prayerTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             MainActor.assumeIsolated { self.updatePrayer() }
         }
@@ -421,7 +435,43 @@ final class StudyModel: ObservableObject {
 
     var running: Bool { subject != nil }
     var resting: Bool { breakFor != nil }
-    var showsStatus: Bool { running || resting || justFinished != nil || breakOver || prayer != nil }
+    var showsStatus: Bool { running || resting || justFinished != nil || breakOver || prayer != nil || nudge != nil }
+    // The People tab is only there for someone who is logged in
+    var showingPeople: Bool { onPeople && people?.signedIn == true }
+
+    // Someone tapped you in the People list: their name and words beside the camera for a few seconds
+    func showNudge(from: String, text: String) {
+        nudgeToken += 1
+        let mine = nudgeToken
+        nudge = (from, text)
+        NSSound(named: "Glass")?.play()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+            if self?.nudgeToken == mine { self?.nudge = nil }
+        }
+    }
+
+    func sendNudge(to name: String, kind: Int) {
+        nudgeTo = nil
+        guard let people else { return }
+        Task {
+            do {
+                try await people.nudge(name, kind: kind)
+                peopleNote = "Sent to \(name): \(AccountRules.nudges[kind])"
+            } catch { peopleNote = (error as? AccountProblem)?.text ?? "That did not work. Try again." }
+            let said = peopleNote
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            if peopleNote == said { peopleNote = nil }
+        }
+    }
+
+    func setShowMe(_ on: Bool) {
+        guard let people else { return }
+        Task {
+            do { try await people.setShow(on); peopleNote = nil; lastNowKey = ""; tellNow() }
+            catch { peopleNote = (error as? AccountProblem)?.text }
+            await people.refreshPeople()
+        }
+    }
     // Typing in the + or edit box: keep the notch open even if the mouse wanders off
     var typing: Bool { adding || addingCategory || editing != nil }
 
@@ -573,6 +623,7 @@ final class StudyModel: ObservableObject {
     var nowStatus: NowStatus {
         if let name = subject {
             return NowStatus(state: paused ? "paused" : "running", name: name, detail: detail, color: categoryOf(name).hex,
+                             category: categoryOf(name).label,
                              remaining: remaining.rounded(), planned: plannedMinutes)
         }
         if let name = breakFor {
@@ -1077,7 +1128,14 @@ struct StudyStatusRow: View {
     var body: some View {
         HStack(spacing: 0) {
             Group {
-                if let name = study.subject, let label = study.subjectLabel {
+                if let n = study.nudge {
+                    // Someone tapped you in the People list: who, and what they said
+                    HStack(spacing: 6) {
+                        Image(systemName: "bell.fill").foregroundColor(studyBlue).font(.system(size: 10, weight: .semibold)).frame(width: 12)
+                        Text("\(n.from): \(n.text)").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(.white).lineLimit(1)
+                    }
+                    .modifier(SoftPill(tint: studyBlue))
+                } else if let name = study.subject, let label = study.subjectLabel {
                     HStack(spacing: 6) {
                         // The activity's category icon (book, walker, moon, drop); orange while paused
                         Image(systemName: study.categoryOf(name).icon)
@@ -1117,7 +1175,10 @@ struct StudyStatusRow: View {
             .frame(width: sides.left - 12, alignment: .leading)
             Color.clear.frame(width: notchWidth)   // the camera
             Group {
-                if study.running || study.resting {
+                if study.nudge != nil {
+                    Text("Nudge").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(studyBlue)
+                        .modifier(SoftPill(tint: studyBlue))
+                } else if study.running || study.resting {
                     TimerPill(study: study)
                 } else if study.breakOver {
                     Text("Pick one").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundColor(studyBlue)
@@ -1320,9 +1381,10 @@ struct StudyPicker: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(study.categories) { cat in
-                            CategoryTab(category: cat, selected: study.category == cat,
+                            CategoryTab(category: cat, selected: study.category == cat && !study.showingPeople,
                                         count: study.subjects.filter { $0.category == cat }.count) {
                                 study.category = cat
+                                study.onPeople = false
                             }
                             .contextMenu {
                                 if !cat.isBuiltIn {
@@ -1332,6 +1394,9 @@ struct StudyPicker: View {
                                     .disabled(!study.canRemoveCategory(cat))
                                 }
                             }
+                        }
+                        if let people = study.people, people.signedIn {
+                            PeopleTab(selected: study.showingPeople) { study.onPeople = true; study.nudgeTo = nil }
                         }
                         Button { study.beginAddingCategory() } label: {
                             Image(systemName: "plus").font(.system(size: 10, weight: .bold)).foregroundColor(.white.opacity(0.75))
@@ -1344,6 +1409,9 @@ struct StudyPicker: View {
                     }
                     .padding(.horizontal, 14)
                 }
+                if study.showingPeople, let people = study.people {
+                    PeopleRow(study: study, account: people)
+                } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Array(study.visibleSubjects.enumerated()), id: \.element) { index, item in
@@ -1362,7 +1430,10 @@ struct StudyPicker: View {
                     .padding(.bottom, 4)   // room for the hover glow
                 }
                 .id(study.category)        // a fresh row per tab, so the tiles drop in again
-                if study.running {
+                }
+                if study.showingPeople, let people = study.people {
+                    PeopleFoot(study: study, account: people)
+                } else if study.running {
                     HStack(spacing: 8) {
                         pill(study.paused ? "Resume" : "Pause", studyOrange) { study.togglePause() }
                         pill("Stop", .white.opacity(0.25)) { study.stop(completed: false) }
@@ -1467,5 +1538,166 @@ struct AddTile: View {
         .buttonStyle(LivelyButtonStyle())
         .animation(.spring(response: 0.35, dampingFraction: 0.55), value: hover)
         .onHover { hover = $0 }
+    }
+}
+
+
+// MARK: - People (optional account)
+
+// The People tab, beside the categories, for someone who is logged in
+struct PeopleTab: View {
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "person.2.fill").font(.system(size: 10, weight: .semibold))
+                Text("People").font(.system(size: 11, weight: .semibold, design: .rounded))
+            }
+            .foregroundColor(selected ? .white : studyBlue.opacity(0.85))
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(Capsule().fill(studyBlue.opacity(selected ? 0.38 : 0.10)))
+            .overlay(Capsule().strokeBorder(studyBlue.opacity(selected ? 0.7 : 0.22), lineWidth: 0.8))
+        }
+        .buttonStyle(LivelyButtonStyle(glow: studyBlue))
+        .help("People: who is focusing now")
+    }
+}
+
+// The people who chose to be shown, in place of the activity tiles: a ring of how far through their
+// session they are, their name, what they are doing and the time left. Tap one to nudge them.
+struct PeopleRow: View {
+    @ObservedObject var study: StudyModel
+    @ObservedObject var account: AccountManager
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { time in
+            let now = time.date.timeIntervalSince1970 + account.skew
+            let rank = ["running": 0, "break": 1, "paused": 2, "idle": 3]
+            let rows = account.people.map { ($0, $0.live(now: now)) }
+                .sorted { a, b in (rank[a.1.state] ?? 3, a.0.id) < (rank[b.1.state] ?? 3, b.0.id) }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    if rows.isEmpty {
+                        Text(account.loaded ? "Nobody is shown yet. Switch on Show me to be the first." : "Loading…")
+                            .font(.system(size: 11, weight: .medium, design: .rounded)).foregroundColor(.white.opacity(0.6))
+                            .frame(height: 54)
+                    }
+                    ForEach(rows, id: \.0.id) { person, live in
+                        let me = person.id == account.username?.lowercased()
+                        PersonTile(person: person, state: live.state, left: live.left, me: me, picked: study.nudgeTo == person.username) {
+                            guard !me, AccountRules.validUsername(person.username) else { return }
+                            study.peopleNote = nil
+                            study.nudgeTo = study.nudgeTo == person.username ? nil : person.username
+                        }
+                    }
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 6)
+                .padding(.bottom, 4)
+            }
+        }
+        // ask for the list while the tab is open (the site keeps each answer for a few seconds)
+        .task {
+            while !Task.isCancelled {
+                await account.refreshPeople()
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
+            }
+        }
+    }
+}
+
+struct PersonTile: View {
+    let person: Person
+    let state: String
+    let left: Double
+    let me: Bool
+    let picked: Bool
+    let action: () -> Void
+    @State private var hover = false
+
+    private var tint: Color { state == "idle" ? .white.opacity(0.35) : (person.color.flatMap { Color(hex: $0) } ?? studyBlue) }
+    private var what: String {
+        switch state {
+        case "running": return person.category ?? "Focusing"
+        case "break": return "Break"
+        case "paused": return "Paused"
+        default: return "Not focusing"
+        }
+    }
+    private var clock: String {
+        let s = Int(left.rounded()), m = s / 60
+        return m >= 60 ? "\(m / 60)h \(String(format: "%02d", m % 60))m" : "\(m):\(String(format: "%02d", s % 60))"
+    }
+
+    var body: some View {
+        let done = state != "idle" && person.planned > 0 ? min(1, max(0, 1 - left / (person.planned * 60))) : 0
+        Button(action: action) {
+            HStack(spacing: 7) {
+                ZStack {
+                    Circle().stroke(Color.white.opacity(0.14), lineWidth: 2.5)
+                    Circle().trim(from: 0, to: done).stroke(tint, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
+                    Text(String(person.username.prefix(1)).uppercased())
+                        .font(.system(size: 11, weight: .bold, design: .rounded)).foregroundColor(.white.opacity(state == "idle" ? 0.6 : 1))
+                }
+                .frame(width: 28, height: 28)
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 4) {
+                        Text(person.username).font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                            .foregroundColor(.white.opacity(state == "idle" ? 0.6 : 1)).lineLimit(1)
+                        if me { Text("you").font(.system(size: 8.5, weight: .semibold, design: .rounded)).foregroundColor(.white.opacity(0.55)) }
+                    }
+                    Text(state == "idle" ? what : "\(what) · \(clock)")
+                        .font(.system(size: 10, weight: .medium, design: .rounded)).monospacedDigit()
+                        .foregroundColor(state == "running" ? tint : .white.opacity(0.55)).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 54)
+            .background(RoundedRectangle(cornerRadius: 9).fill(picked ? studyBlue.opacity(0.3) : Color.white.opacity(hover && !me ? 0.16 : 0.08)))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(picked ? studyBlue.opacity(0.8) : Color.clear, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .help(me ? "This is you" : "Send \(person.username) a nudge")
+    }
+}
+
+// Under the list: the messages for the person tapped, or the Show me switch and what it means
+struct PeopleFoot: View {
+    @ObservedObject var study: StudyModel
+    @ObservedObject var account: AccountManager
+
+    private func chip(_ title: String, _ tint: Color, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 11, weight: .semibold, design: .rounded)).foregroundColor(.white)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Capsule().fill(tint.opacity(0.42)))
+                .overlay(Capsule().strokeBorder(tint.opacity(0.7), lineWidth: 0.8))
+        }
+        .buttonStyle(LivelyButtonStyle(glow: tint))
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let to = study.nudgeTo {
+                ForEach(Array(AccountRules.nudges.enumerated()), id: \.offset) { kind, text in
+                    chip(text, studyBlue) { study.sendNudge(to: to, kind: kind) }
+                }
+                Button { study.nudgeTo = nil } label: {
+                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).foregroundColor(.white.opacity(0.7)).frame(width: 22, height: 22)
+                }
+                .buttonStyle(.plain)
+                .help("Cancel")
+            } else {
+                chip(account.show ? "✓ Show me" : "Show me", account.show ? studyGreen : .white.opacity(0.6)) { study.setShowMe(!account.show) }
+                    .help("Let others see your username, the category you are focusing on and the time left. Never the activity's name. The list is public.")
+                Text(study.peopleNote ?? (account.show ? "Others see your category and time left. Tap someone to nudge them."
+                                                         : "You are hidden. Switch on Show me to be seen and to nudge."))
+                    .font(.system(size: 10.5, weight: .medium, design: .rounded))
+                    .foregroundColor(study.peopleNote == nil ? .white.opacity(0.5) : studyOrange).lineLimit(1)
+            }
+        }
     }
 }
