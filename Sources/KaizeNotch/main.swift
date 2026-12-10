@@ -90,6 +90,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         addPrayerMenu(menu)
         add(menu, "Show Data Folder", #selector(showData))
+        addLoginItem(menu)
         add(menu, "Check for Updates…", #selector(checkForUpdates))
         menu.addItem(withTitle: "Quit KaizeNotch", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
@@ -125,6 +126,50 @@ final class MenuBar: NSObject, NSMenuDelegate {
         NSWorkspace.shared.open(u)
     }
     @objc private func showData() { NSWorkspace.shared.activateFileViewerSelecting([dataFolder]) }
+
+    // MARK: Start at Login (the plist work and the decisions are in NotchCore/LoginItem.swift)
+
+    // The tick is read from the disk each time the menu opens. Nothing is ever switched on without a click.
+    private func addLoginItem(_ menu: NSMenu) {
+        let state = LoginItem.currentState()
+        check(menu, state == .off || state == .ownAgent ? "Start at Login" : "Start at Login (Homebrew Service)",
+              #selector(toggleLoginItem), on: state.isOn)
+    }
+
+    @objc private func toggleLoginItem() {
+        let state = LoginItem.currentState()
+        do {
+            switch LoginItem.action(for: state) {
+            case .enableOwn:
+                guard let program = LoginItem.runningProgramPath() else {
+                    return tell("Could not turn on Start at Login", "KaizeNotch could not find where it is installed.")
+                }
+                if try !LoginItem.enableOwn(program: program) { explainHomebrewService() }
+            case .disableOwn:
+                try LoginItem.disableOwn()
+            case .explainHomebrew(let removeOwn):
+                if removeOwn { try LoginItem.disableOwn() }
+                explainHomebrewService()
+            }
+        } catch {
+            tell("Could not change Start at Login", error.localizedDescription)
+        }
+    }
+
+    // Homebrew started it at login, and Homebrew stops it: that also quits this running app, so it is
+    // not run from here. The command is copied, ready to paste in Terminal (as with updates).
+    private func explainHomebrewService() {
+        let alert = NSAlert()
+        alert.messageText = "Homebrew starts KaizeNotch at login"
+        alert.informativeText = "To stop that, paste this in Terminal:\n\n\(LoginItem.homebrewStopCommand)\n\nIt also quits KaizeNotch now. Start it again by hand if you want it back."
+        alert.addButton(withTitle: "Copy the Command")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertFirstButtonReturn {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(LoginItem.homebrewStopCommand, forType: .string)
+        }
+    }
 
     // MARK: Updates
 
@@ -272,6 +317,10 @@ final class MenuBar: NSObject, NSMenuDelegate {
 // The app was called StudyNotch before: bring that data folder along under the new name (once)
 NotchConfig.adoptOldDataFolder()
 let folder = NotchConfig.applicationSupportFolder
+// One copy at a time: started by hand while the Homebrew service or the login agent already runs it,
+// the second one quits quietly (exit 0, so the service does not restart it)
+// (oneCopy is a global: the lock is held until the program ends)
+guard let oneCopy = SingleInstance.acquire(lockFile: folder.appendingPathComponent("kaizenotch.lock")) else { exit(0) }
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)   // no Dock icon; the notch and the menu-bar icon are the whole UI
 MainActor.assumeIsolated {

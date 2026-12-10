@@ -15,6 +15,13 @@ Homebrew builds it on your Mac (it needs Apple's Command Line Tools: `xcode-sele
 Your data stays on your Mac in `~/Library/Application Support/KaizeNotch/`.
 Stop it with `brew services stop kaizenotch`; remove it with `brew uninstall kaizenotch`.
 
+**Start at login without Homebrew's service:** the timer icon in the menu bar → **Start at Login**. It adds one
+small file, `~/Library/LaunchAgents/com.nickaqmal.kaizenotch.plist`, that macOS reads at your next login (it does not
+start or stop anything now); choosing the item again removes it. It is never switched on without your click. If
+`brew services start kaizenotch` is already in use, the item shows a tick and the Terminal command to stop
+that one instead (stopping the Homebrew service also quits the running app). Only one copy of KaizeNotch runs at a
+time: starting it by hand while it is already running does nothing.
+
 KaizeNotch was called StudyNotch up to v0.2.0 (the Windows version already had the new name). To switch:
 `brew services stop studynotch && brew uninstall studynotch`, then install as above. The first start
 moves your data from `~/Library/Application Support/StudyNotch/` to `.../KaizeNotch/`, and a shared
