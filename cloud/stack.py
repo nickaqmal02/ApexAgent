@@ -9,7 +9,7 @@ from pathlib import Path
 from aws_cdk import (CfnOutput, Duration, RemovalPolicy, Stack, aws_budgets as budgets,
                      aws_cloudfront as cf, aws_cloudfront_origins as origins, aws_cognito as cognito,
                      aws_dynamodb as ddb,
-                     aws_lambda as lambda_, aws_logs as logs, aws_s3 as s3, aws_s3_deployment as s3deploy)
+                     aws_iam as iam, aws_lambda as lambda_, aws_logs as logs, aws_s3 as s3, aws_s3_deployment as s3deploy)
 from constructs import Construct
 
 HERE = Path(__file__).resolve().parent
@@ -116,15 +116,26 @@ class ShareStack(Stack):
         fn = lambda_.Function(self, "ShareApi",
                               runtime=lambda_.Runtime.PYTHON_3_12, architecture=lambda_.Architecture.ARM_64,
                               handler="handler.handler", code=lambda_.Code.from_asset(str(HERE / "lambda")),
-                              memory_size=256, timeout=Duration.seconds(15), log_group=log_group,
+                              memory_size=512, timeout=Duration.seconds(15), log_group=log_group,
                               reserved_concurrent_executions=reserve_concurrency or None,
                               environment={"TABLE": table.table_name, "BUCKET": bucket.bucket_name, "SITE_URL": site_url,
                                            "PEOPLE_TABLE": people.table_name})
         # Least privilege: only these actions, only here
         table.grant(fn, "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem")
         people.grant(fn, "dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:Query")
+        # A change of username: is the new name some account's own? (reading one user, nothing else)
+        fn.add_environment("USER_POOL_ID", pool.user_pool_id)
+        pool.grant(fn, "cognito-idp:AdminGetUser")
+        # ...and sign-up refuses a name that someone took by changing theirs
+        presignup.add_environment("PEOPLE_TABLE", people.table_name)
+        people.grant(presignup, "dynamodb:GetItem")
         bucket.grant_put(fn, "data/*")
         bucket.grant_delete(fn, "data/*")
+        # people's own nudge sounds: written, handed only to the one nudged, removed
+        bucket.grant_put(fn, "voices/*")
+        bucket.grant_delete(fn, "voices/*")
+        fn.add_to_role_policy(iam.PolicyStatement(actions=["s3:GetObject"],
+                                                  resources=[bucket.arn_for_objects("voices/*")]))
         url = fn.add_function_url(auth_type=lambda_.FunctionUrlAuthType.NONE)   # the secret is checked in code
         # Since Oct 2025 a public Function URL also needs lambda:InvokeFunction for "*"; this aws-cdk-lib
         # version only adds InvokeFunctionUrl. The condition limits it to calls that come through the URL.
@@ -140,7 +151,7 @@ class ShareStack(Stack):
         reader = lambda_.Function(self, "PeopleList",
                                   runtime=lambda_.Runtime.PYTHON_3_12, architecture=lambda_.Architecture.ARM_64,
                                   handler="handler.people_public", code=lambda_.Code.from_asset(str(HERE / "lambda")),
-                                  memory_size=256, timeout=Duration.seconds(10), log_group=log_group,
+                                  memory_size=512, timeout=Duration.seconds(10), log_group=log_group,
                                   reserved_concurrent_executions=reserve_concurrency or None,
                                   environment={"PEOPLE_TABLE": people.table_name})
         people.grant(reader, "dynamodb:Query")

@@ -66,15 +66,31 @@ npx -y aws-cdk@2.1148.0 destroy
   Cognito directly with the public client id (`UserPoolClientId` in the deploy output). The pool is
   kept on `cdk destroy`.
 - **People**: `PUT /people/me {show}` puts a signed-in person in the list or removes them (the row is
-  deleted), `PUT /people/now` saves what they are doing (state, category label and colour, time left:
-  never the activity's name), `GET /people` is the public list. The web page is `<SiteUrl>/people`; it
+  deleted), `PUT /people/now` saves what they are doing (state, category label and colour, time left,
+  and the activity's name only if the person's app sends it: a switch in the app, one line of at most
+  40 characters, always shown as text), `GET /people` is the public list. The web page is `<SiteUrl>/people`; it
   reads `/api/people` through CloudFront, which keeps each answer for 5 seconds.
 - **Who sees someone** (like a messaging app's "last seen"): private (`{show: false}`: no row),
   selected (`{show: true, audience: "selected", allow: [usernames]}`, at most 50) or anyone
   (`audience: "anyone"`). The public list and the web page hold only "anyone" people. `GET /people`
   with a log in is that person's own view: it adds the people who selected them, and is never cached.
-  Only someone a person is shown to can nudge them; a nudge from a "selected" sender is seen by the
+  Only someone a person is shown to can nudge them (a nudge is two numbers: which of the fixed messages
+  and which of the fixed sounds); a nudge from a "selected" sender is seen by the
   one nudged, not by the public.
+- **Own words and an own sound in a nudge** reach only someone who allowed them (`PUT /people/me`
+  with `custom: true`; off until they say so; anyone else answers 403), and only that person sees or
+  hears them: the public list never holds them. Words are one line of at most 60 characters. A sound
+  is put with `PUT /people/voice {wav}` and must be exactly what the apps make (WAV, mono, 16 bit,
+  16 kHz, at most 5 seconds). One per account, in `voices/<random id>.wav`; a new one or
+  `DELETE /people/voice` removes the old file. `GET /people/voice` gives the one nudged the sound
+  on their own row for ten minutes.
+- **A new username**: `PUT /people/name {username}` (and `DELETE /people/name` to go back). Cognito
+  cannot change a username, so the account keeps its first one (it still logs in with it, or with
+  the email) and the name people see is kept in the `People` table: `owner / <account>` says what an
+  account is called now, `name / <new name>` says who holds a name. A name is refused if an account
+  or another person holds it; sign-up refuses such names too (`CheckUsername` reads the table). A
+  name someone gives up stays theirs for 30 days. One change a minute. The person's row in the list
+  moves to the new name. "Selected" lists that other people typed are not rewritten.
 - **Removing someone** (an offensive username, for example): delete the user in the Cognito console,
   then their row in the `People` table.
 - Cognito's own email sender is used: at most 50 emails a day (sign-up and password codes).
