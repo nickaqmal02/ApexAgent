@@ -120,6 +120,16 @@ def people_clients():
     return _people, _idp
 
 
+# On Lambda, get these ready while the function starts, not in the first request: starting has a full
+# processor to itself, a request only the small share that comes with the function's memory (the
+# first one after a quiet spell took over 3 seconds).
+if os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+    if os.environ.get("TABLE"):
+        clients()
+    if os.environ.get("PEOPLE_TABLE"):
+        people_clients()
+
+
 def sha256(text):
     return hashlib.sha256(text.encode()).hexdigest()
 

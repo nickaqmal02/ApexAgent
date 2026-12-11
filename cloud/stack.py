@@ -116,7 +116,7 @@ class ShareStack(Stack):
         fn = lambda_.Function(self, "ShareApi",
                               runtime=lambda_.Runtime.PYTHON_3_12, architecture=lambda_.Architecture.ARM_64,
                               handler="handler.handler", code=lambda_.Code.from_asset(str(HERE / "lambda")),
-                              memory_size=256, timeout=Duration.seconds(15), log_group=log_group,
+                              memory_size=512, timeout=Duration.seconds(15), log_group=log_group,
                               reserved_concurrent_executions=reserve_concurrency or None,
                               environment={"TABLE": table.table_name, "BUCKET": bucket.bucket_name, "SITE_URL": site_url,
                                            "PEOPLE_TABLE": people.table_name})
@@ -151,7 +151,7 @@ class ShareStack(Stack):
         reader = lambda_.Function(self, "PeopleList",
                                   runtime=lambda_.Runtime.PYTHON_3_12, architecture=lambda_.Architecture.ARM_64,
                                   handler="handler.people_public", code=lambda_.Code.from_asset(str(HERE / "lambda")),
-                                  memory_size=256, timeout=Duration.seconds(10), log_group=log_group,
+                                  memory_size=512, timeout=Duration.seconds(10), log_group=log_group,
                                   reserved_concurrent_executions=reserve_concurrency or None,
                                   environment={"PEOPLE_TABLE": people.table_name})
         people.grant(reader, "dynamodb:Query")
