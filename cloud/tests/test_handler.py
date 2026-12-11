@@ -1,5 +1,8 @@
 """Tests for share-api with in-memory fakes (no AWS, no network). Run: python3 -m unittest discover cloud/tests"""
+import base64
+import io
 import json
+import struct
 import re
 import os
 import sys
@@ -15,6 +18,10 @@ class ConditionalCheckFailedException(Exception):
 
 
 class UserNotFoundException(Exception):
+    pass
+
+
+class NoSuchKey(Exception):
     pass
 
 
@@ -42,6 +49,9 @@ class FakeS3:
     def __init__(self): self.objects = {}
     def put_object(self, Bucket, Key, Body, ContentType, CacheControl): self.objects[Key] = (Body, ContentType, CacheControl)
     def delete_object(self, Bucket, Key): self.objects.pop(Key, None)
+    def get_object(self, Bucket, Key):
+        if Key not in self.objects: raise NoSuchKey()
+        return {"Body": io.BytesIO(self.objects[Key][0])}
 
 
 REPORT = {"habits": [], "heat": {}, "categories": [], "totals": {}, "sessions": [{"subject": "x"}], "generated": "now"}
@@ -266,7 +276,7 @@ class PeopleTests(unittest.TestCase):
     def test_nobody_is_listed_until_they_choose_to_be(self):
         self.assertEqual(self.call("GET", "/people")[1]["people"], [])
         self.assertEqual(self.call("GET", "/people/me", name="Aqmal")[1],
-                         {"username": "Aqmal", "show": False, "audience": "private", "allow": []})
+                         {"username": "Aqmal", "voice": False, "show": False, "audience": "private", "allow": [], "custom": False})
         self.assertEqual(self.call("PUT", "/people/me", {"show": True}, name="Aqmal")[0], 200)
         self.assertEqual([p["username"] for p in self.call("GET", "/people")[1]["people"]], ["Aqmal"])
         self.assertTrue(self.call("GET", "/people/me", name="Aqmal")[1]["show"])
@@ -286,7 +296,7 @@ class PeopleTests(unittest.TestCase):
         for name in ("Hakim", "lina"):
             h._idp.tokens[tok(name)] = name
         code, me, _ = self.call("PUT", "/people/me", {"show": True, "audience": "selected", "allow": ["Sara_99", "hakim"]}, name="Aqmal")
-        self.assertEqual((code, me), (200, {"username": "Aqmal", "show": True, "audience": "selected", "allow": ["Sara_99", "hakim"]}))
+        self.assertEqual((code, me), (200, {"username": "Aqmal", "show": True, "audience": "selected", "allow": ["Sara_99", "hakim"], "custom": False}))
         self.assertEqual(self.names(), [])                       # the public list (and the web page)
         self.assertEqual(self.names("sara_99"), ["Aqmal"])       # selected, whatever the capitals
         self.assertEqual(self.names("Hakim"), ["Aqmal"])
@@ -499,6 +509,93 @@ class PeopleTests(unittest.TestCase):
         h._people.rows["sara_99"]["nudgeAt"] -= h.NUDGE_SHOWN_SECONDS + 1
         self.assertNotIn("nudge", self.person("sara_99"))
 
+    # ---- own words and an own sound ----
+
+    @staticmethod
+    def wav(seconds=1.0, rate=16000):
+        pcm = b"\x01\x00" * int(seconds * rate)
+        return (b"RIFF" + struct.pack("<I", 36 + len(pcm)) + b"WAVEfmt " +
+                struct.pack("<IHHIIHH", 16, 1, 1, rate, rate * 2, 2, 16) + b"data" + struct.pack("<I", len(pcm)) + pcm)
+
+    def put_voice(self, name, wav=None):
+        return self.call("PUT", "/people/voice", {"wav": base64.b64encode(wav or self.wav()).decode()}, name=name)
+
+    def allow_custom(self, name):
+        return self.call("PUT", "/people/me", {"show": True, "custom": True}, name=name)
+
+    def mine(self, name):
+        rows = self.call("GET", "/people", name=name)[1]["people"]
+        return next(p for p in rows if p["username"] == name)
+
+    def test_own_words_reach_only_someone_who_allows_them_and_only_they_see_them(self):
+        self.both_shown()
+        nudge = {"to": "sara_99", "kind": 0, "text": " Jom\nstudy  <b>now</b> " + "x" * 90}
+        self.assertEqual(self.call("POST", "/people/nudge", nudge, name="Aqmal")[0], 403)
+        self.assertNotIn("nudgeFrom", h._people.rows["sara_99"])
+        self.assertTrue(self.allow_custom("sara_99")[1]["custom"])
+        self.assertTrue(next(p for p in self.call("GET", "/people", name="Aqmal")[1]["people"] if p["username"] == "sara_99")["custom"])
+        self.assertNotIn("custom", self.person("sara_99"))
+        self.assertEqual(self.call("POST", "/people/nudge", nudge, name="Aqmal")[0], 200)   # the refusal did not use the turn up
+        text = self.mine("sara_99")["nudge"]["text"]
+        self.assertTrue(text.startswith("Jom study <b>now</b> x"))
+        self.assertEqual(len(text), h.TEXT_MAX)
+        self.assertNotIn("nudge", self.person("sara_99"))                # not the public
+        self.assertNotIn("Jom", json.dumps(self.call("GET", "/people", name="Aqmal")[1]))
+        # the next, plain nudge leaves nothing behind
+        h._people.rows["sara_99"]["nudgeAt"] -= 60
+        h._people.rows["aqmal"]["lastNudge"] -= 60
+        self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 2}, name="Aqmal")
+        self.assertEqual(set(self.mine("sara_99")["nudge"]), {"from", "at", "kind", "sound"})
+
+    def test_custom_is_a_choice_that_can_be_taken_back_and_is_checked(self):
+        self.both_shown()
+        self.allow_custom("sara_99")
+        self.call("PUT", "/people/me", {"show": True, "audience": "anyone"}, name="sara_99")   # kept by other changes
+        self.assertTrue(self.call("GET", "/people/me", name="sara_99")[1]["custom"])
+        self.call("PUT", "/people/me", {"show": True, "custom": False}, name="sara_99")
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 0, "text": "hi"}, name="Aqmal")[0], 403)
+        self.assertEqual(self.call("PUT", "/people/me", {"show": True, "custom": "yes"}, name="sara_99")[0], 400)
+        for bad in (7, ["x"], None):
+            self.assertEqual(self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 0, "text": bad}, name="Aqmal")[0], 400)
+        # own words to someone who cannot be seen say no more than "not in the list"
+        self.call("PUT", "/people/me", {"show": True, "audience": "selected", "allow": ["hakim"]}, name="sara_99")
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 0, "text": "hi"}, name="Aqmal")[0], 404)
+
+    def test_an_own_sound_is_heard_by_the_one_nudged_only(self):
+        self.both_shown()
+        self.allow_custom("sara_99")
+        self.assertEqual(self.put_voice("Aqmal")[0], 200)
+        self.assertTrue(self.call("GET", "/people/me", name="Aqmal")[1]["voice"])
+        self.assertEqual(self.call("GET", "/people/voice", name="sara_99")[0], 404)      # nothing sent yet
+        self.assertEqual(self.call("POST", "/people/nudge", {"to": "sara_99", "kind": 1, "voice": True}, name="Aqmal")[0], 200)
+        self.assertTrue(self.mine("sara_99")["nudge"]["voice"])
+        self.assertNotIn("voice", self.person("sara_99")["nudge"])
+        self.assertEqual(base64.b64decode(self.call("GET", "/people/voice", name="sara_99")[1]["wav"]), self.wav())
+        self.assertEqual(self.call("GET", "/people/voice", name="Aqmal")[0], 404)
+        self.assertEqual(self.call("GET", "/people/voice")[0], 401)
+        self.call("DELETE", "/people/voice", name="Aqmal")                                # taken back: gone for good
+        self.assertEqual(h._s3.objects, {})
+        self.assertEqual(self.call("GET", "/people/voice", name="sara_99")[0], 404)
+        self.assertFalse(self.call("GET", "/people/me", name="Aqmal")[1]["voice"])
+
+    def test_a_new_sound_replaces_the_old_one(self):
+        self.put_voice("Aqmal")
+        self.assertEqual(self.put_voice("Aqmal")[0], 429)
+        h._people.other[("voice", "aqmal")]["at"] -= 60
+        self.assertEqual(self.put_voice("Aqmal", self.wav(2))[0], 200)
+        self.assertEqual(len(h._s3.objects), 1)
+
+    def test_only_the_apps_own_kind_of_sound_is_stored(self):
+        good = self.wav(5)
+        self.assertEqual(len(good), h.VOICE_MAX)
+        for bad in (b"<script>", good + b"xx", self.wav(5.1), self.wav(1, 44100), self.wav()[:-2], self.wav(0), b"RIFF" + b"x" * 500):
+            self.assertNotEqual(self.put_voice("Aqmal", bad)[0], 200)
+        self.assertEqual(self.call("PUT", "/people/voice", {"wav": "!!"}, name="Aqmal")[0], 400)
+        self.assertEqual(self.call("PUT", "/people/voice", '["x"]', name="Aqmal")[0], 400)
+        self.assertEqual(h._s3.objects, {})
+        self.assertEqual(self.put_voice("Aqmal", good)[0], 200)
+        self.assertEqual(self.call("PUT", "/people/voice", {"wav": base64.b64encode(good).decode()})[0], 401)
+
     # ---- a new username ----
 
     def later(self, account, seconds=None):
@@ -522,7 +619,7 @@ class PeopleTests(unittest.TestCase):
 
     def test_someone_who_is_not_shown_can_change_their_name_too(self):
         self.assertEqual(self.call("PUT", "/people/name", {"username": "Nik_02"}, name="Aqmal")[1],
-                         {"username": "Nik_02", "show": False, "audience": "private", "allow": []})
+                         {"username": "Nik_02", "show": False, "audience": "private", "allow": [], "custom": False})
         self.assertEqual(h._people.rows, {})
         self.call("PUT", "/people/me", {"show": True}, name="Aqmal")
         self.assertEqual(self.names(), ["Nik_02"])

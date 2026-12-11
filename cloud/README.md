@@ -77,6 +77,13 @@ npx -y aws-cdk@2.1148.0 destroy
   Only someone a person is shown to can nudge them (a nudge is two numbers: which of the fixed messages
   and which of the fixed sounds); a nudge from a "selected" sender is seen by the
   one nudged, not by the public.
+- **Own words and an own sound in a nudge** reach only someone who allowed them (`PUT /people/me`
+  with `custom: true`; off until they say so; anyone else answers 403), and only that person sees or
+  hears them: the public list never holds them. Words are one line of at most 60 characters. A sound
+  is put with `PUT /people/voice {wav}` and must be exactly what the apps make (WAV, mono, 16 bit,
+  16 kHz, at most 5 seconds). One per account, in `voices/<random id>.wav`; a new one or
+  `DELETE /people/voice` removes the old file. `GET /people/voice` gives the one nudged the sound
+  on their own row for ten minutes.
 - **A new username**: `PUT /people/name {username}` (and `DELETE /people/name` to go back). Cognito
   cannot change a username, so the account keeps its first one (it still logs in with it, or with
   the email) and the name people see is kept in the `People` table: `owner / <account>` says what an

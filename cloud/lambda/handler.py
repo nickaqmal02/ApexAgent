@@ -13,8 +13,11 @@ People (accounts are optional; they live in a Cognito user pool, never here)
   PUT  /people/now  (Bearer Cognito access token)  what this person is doing now (only while shown);
                                                    "activity" (its name) only if their app sends it
   PUT  /people/name (Bearer Cognito access token)  {username}: a new username (DELETE: back to the first one)
-  POST /people/nudge (Bearer Cognito access token) {to, kind, sound?}: one of a few fixed messages, with one
-                                                   of a few fixed sounds, to someone shown
+  POST /people/nudge (Bearer Cognito access token) {to, kind, sound?, text?, voice?}: one of a few fixed messages,
+                                                   with one of a few fixed sounds, to someone shown. "text" (own
+                                                   words) and "voice" (own sound) only to someone who allows them
+  PUT  /people/voice (Bearer Cognito access token) {wav: base64}: the caller's own sound (DELETE: remove it)
+  GET  /people/voice (Bearer Cognito access token) {wav}: the sound of the nudge on the caller's own row
   The same routes also answer under /api/ (the web page asks through CloudFront, which adds that prefix).
 
 Design notes (docs/architecture/share-v1-architecture.html):
@@ -63,8 +66,9 @@ STATUS_FIELDS = ("state", "updatedAt", "category", "activity", "color", "remaini
 ACTIVITY_MAX = 40                   # the activity's name, only if its owner's app sends it (their choice)
 USERNAME_ALPHABET = set(string.ascii_letters + string.digits + "_")
 USERNAME_MIN, USERNAME_MAX = 3, 20
-# Nudges: a tap on someone in the list. Never free text: the sender picks one of NUDGE_KINDS fixed
-# messages (the apps hold the words), so nobody can be sent something nasty.
+# Nudges: a tap on someone in the list. The sender picks one of NUDGE_KINDS fixed messages (the apps
+# hold the words). Own words and an own sound reach only someone who allowed them ("custom": off until
+# they switch it on), and only they ever see or hear them.
 AUDIENCES = ("anyone", "selected")   # who sees someone who is shown; "private" is simply not being shown
 ALLOW_MAX = 50                      # how many people a "selected" list may name
 NUDGE_KINDS = 4
@@ -80,6 +84,12 @@ NAME_ROOM, OWNER_ROOM = "name", "owner"
 NAME_HELD_SECONDS = 30 * 86400      # a name someone gave up stays theirs this long: nobody else can
                                     # take it at once and be mistaken for them (or seen by who selected them)
 RENAME_SECONDS = 60                 # one account changes its name at most this often
+TEXT_MAX = 60                       # a nudge's own words: one line
+# A person's own sound: the app re-encodes whatever file was picked to exactly this, so nothing else is stored
+VOICE_ROOM = "voice"                # People table: voice / <account> -> id (of the S3 object) and when
+VOICE_RATE, VOICE_SECONDS = 16000, 5
+VOICE_MAX = 44 + VOICE_RATE * 2 * VOICE_SECONDS
+SECONDS_BETWEEN_VOICES = 10
 TOKEN_CACHE_SECONDS = 300           # how long one warm function trusts a token it has already checked
 TOKEN_CACHE_MAX = 500
 
@@ -153,6 +163,12 @@ def handler(event, context=None):
             res = people_now(event, headers)
         elif route in ("PUT /people/name", "DELETE /people/name"):
             res = people_rename(event, headers, back=route.startswith("DELETE"))
+        elif route == "PUT /people/voice":
+            res = voice_set(event, headers)
+        elif route == "DELETE /people/voice":
+            res = voice_remove(headers)
+        elif route == "GET /people/voice":
+            res = voice_get(headers)
         elif route == "POST /people/nudge":
             res = people_nudge(event, headers)
         else:
@@ -422,6 +438,12 @@ def public_person(item, viewer=None):
     if item.get("nudgeFrom") and time.time() - at < NUDGE_SHOWN_SECONDS and (mine or item.get("nudgePublic", True)):
         out["nudge"] = {"from": item["nudgeFrom"], "at": at, "kind": int(item.get("nudgeKind", 0)),
                         "sound": int(item.get("nudgeSound", 0))}
+        if mine and item.get("nudgeText"):
+            out["nudge"]["text"] = item["nudgeText"]
+        if mine and item.get("nudgeVoice"):
+            out["nudge"]["voice"] = True
+    if viewer and item.get("custom"):   # they take own words and sounds: the app offers them
+        out["custom"] = True
     return out
 
 
@@ -462,8 +484,9 @@ def audience_of(item):
     """What the owner chose, for the owner: who sees them, and the names they selected (kept while
     they are shown to anyone, so switching back needs no retyping)."""
     if not item:
-        return {"show": False, "audience": "private", "allow": []}
-    return {"show": True, "audience": item.get("audience", "anyone"), "allow": list(item.get("allowNames") or [])}
+        return {"show": False, "audience": "private", "allow": [], "custom": False}
+    return {"show": True, "audience": item.get("audience", "anyone"), "allow": list(item.get("allowNames") or []),
+            "custom": bool(item.get("custom"))}
 
 
 def people_me(headers):
@@ -471,7 +494,92 @@ def people_me(headers):
     if not name:
         return reply(401, {"error": "sign in again"})
     people, _ = people_clients()
-    return reply(200, {"username": name, **audience_of(people.get_item(Key=person_key(name)).get("Item"))})
+    has_voice = bool(people.get_item(Key=voice_key(account_of(headers) or name)).get("Item"))
+    return reply(200, {"username": name, "voice": has_voice,
+                       **audience_of(people.get_item(Key=person_key(name)).get("Item"))})
+
+
+# ---- a person's own nudge sound ----
+
+def voice_key(account):
+    return {"room": VOICE_ROOM, "user": account.lower()}
+
+
+def is_voice(wav):
+    """Exactly what the apps make: a plain 44-byte header, then PCM, mono, 16 bit, VOICE_RATE, at most
+    VOICE_SECONDS long. Nothing else is stored, so this cannot be used to host files."""
+    if not 44 < len(wav) <= VOICE_MAX or len(wav) % 2:
+        return False
+    head = (b"RIFF" + (len(wav) - 8).to_bytes(4, "little") + b"WAVEfmt " + (16).to_bytes(4, "little")
+            + (1).to_bytes(2, "little") + (1).to_bytes(2, "little") + VOICE_RATE.to_bytes(4, "little")
+            + (VOICE_RATE * 2).to_bytes(4, "little") + (2).to_bytes(2, "little") + (16).to_bytes(2, "little")
+            + b"data" + (len(wav) - 44).to_bytes(4, "little"))
+    return wav[:44] == head
+
+
+def voice_object(voice_id):
+    return f"voices/{voice_id}.wav"
+
+
+def voice_set(event, headers):
+    account = account_of(headers)
+    if not account:
+        return reply(401, {"error": "sign in again"})
+    raw = body_bytes(event)
+    if len(raw) > VOICE_MAX * 4 // 3 + 100:
+        return reply(413, {"error": "too large"})
+    try:
+        wav = base64.b64decode(json.loads(raw)["wav"], validate=True)
+    except (ValueError, KeyError, TypeError):
+        wav = b""
+    if not is_voice(wav):
+        return reply(400, {"error": "not a sound"})
+    people, _ = people_clients()
+    _, s3 = clients()
+    old, at = people.get_item(Key=voice_key(account)).get("Item"), int(time.time())
+    if old and at - int(old.get("at", 0)) < SECONDS_BETWEEN_VOICES:
+        return reply(429, {"error": "too soon"})
+    # a new unguessable name each time: the only way to it is the nudge it was sent with
+    voice_id = "".join(secrets.choice(ID_ALPHABET) for _ in range(32))
+    s3.put_object(Bucket=os.environ["BUCKET"], Key=voice_object(voice_id), Body=wav,
+                  ContentType="audio/wav", CacheControl="no-store")
+    people.put_item(Item={**voice_key(account), "id": voice_id, "at": at})
+    if old:
+        s3.delete_object(Bucket=os.environ["BUCKET"], Key=voice_object(old["id"]))
+    return reply(200, {"voice": True})
+
+
+def voice_remove(headers):
+    account = account_of(headers)
+    if not account:
+        return reply(401, {"error": "sign in again"})
+    people, _ = people_clients()
+    old = people.get_item(Key=voice_key(account)).get("Item")
+    if old:
+        _, s3 = clients()
+        s3.delete_object(Bucket=os.environ["BUCKET"], Key=voice_object(old["id"]))
+        people.delete_item(Key=voice_key(account))
+    return reply(200, {"voice": False})
+
+
+def voice_get(headers):
+    """The sound of the newest nudge on the caller's own row, while it is fresh: nobody else can ask for it."""
+    name = signed_in(headers)
+    if not name:
+        return reply(401, {"error": "sign in again"})
+    people, _ = people_clients()
+    row = people.get_item(Key=person_key(name)).get("Item") or {}
+    if not row.get("nudgeVoice") or time.time() - int(row.get("nudgeAt", 0)) >= NUDGE_SHOWN_SECONDS:
+        return reply(404, {"error": "no sound"})
+    _, s3 = clients()
+    try:
+        wav = s3.get_object(Bucket=os.environ["BUCKET"], Key=voice_object(row["nudgeVoice"]))["Body"].read()
+    except Exception as e:
+        # removed by its owner in the meantime (without ListBucket, S3 says AccessDenied for a missing object)
+        if type(e).__name__ in ("NoSuchKey", "ClientError"):
+            return reply(404, {"error": "no sound"})
+        raise
+    return reply(200, {"wav": base64.b64encode(wav).decode()})
 
 
 def clean_allow(names, me):
@@ -510,6 +618,10 @@ def people_set(event, headers):
     if audience is not None and audience not in AUDIENCES or "allow" in data and allow is None:
         return reply(400, {"error": "not an audience"})
     chosen = {}
+    if "custom" in data:
+        if not isinstance(data["custom"], bool):
+            return reply(400, {"error": "custom must be true or false"})
+        chosen["custom"] = data["custom"]
     if audience:
         chosen["audience"] = audience
     if allow is not None:
@@ -660,12 +772,12 @@ def people_now(event, headers):
 def people_nudge(event, headers):
     """A tap on someone in the list: "study, study!". Both must be shown (the one tapped sees who it was),
     and the sender must be someone the one tapped is shown to. The message is one of a few fixed ones,
-    by number."""
+    by number; or the sender's own words and sound, if the one tapped allows those."""
     name = signed_in(headers)
     if not name:
         return reply(401, {"error": "sign in again"})
     try:
-        data = json.loads(body_bytes(event)[:300])
+        data = json.loads(body_bytes(event)[:2000])
     except ValueError:
         data = None
     to, kind, sound = (data.get("to"), data.get("kind", 0), data.get("sound", 0)) if isinstance(data, dict) else (None, None, None)
@@ -676,8 +788,26 @@ def people_nudge(event, headers):
         return reply(400, {"error": "not a nudge"})
     if to.lower() == name.lower():
         return reply(400, {"error": "that is you"})
+    text, own_voice = data.get("text", ""), data.get("voice", False)
+    if not isinstance(text, str) or not isinstance(own_voice, bool):
+        return reply(400, {"error": "not a nudge"})
+    text = " ".join("".join(c if c.isprintable() else " " for c in text).split())[:TEXT_MAX]
     people, _ = people_clients()
     at = int(time.time())
+    own = {}
+    if text:
+        own["nudgeText"] = text
+    if own_voice:
+        voice = people.get_item(Key=voice_key(account_of(headers) or name)).get("Item")
+        if voice:   # removed on another computer: the fixed sound instead
+            own["nudgeVoice"] = voice["id"]
+    if text or own_voice:
+        # said before the sender's turn is used up; the write below checks it again
+        row = people.get_item(Key=person_key(to)).get("Item")
+        if not row or not may_see(row, name):
+            return reply(404, {"error": "not in the list"})
+        if not row.get("custom"):
+            return reply(403, {"error": "they take only the fixed messages"})
     # the sender: must be shown, and not too often
     try:
         sender = people.update_item(Key=person_key(name), UpdateExpression="SET #lastNudge = :at",
@@ -692,18 +822,23 @@ def people_nudge(event, headers):
         return reply(429, {"error": "too soon"}) if shown else reply(409, {"error": "not shown"})
     # the one tapped: must be shown to the sender, and is left alone for a while after each nudge.
     # Others see the nudge in the list only if the sender is shown to anyone.
+    sets = {"nudgeFrom": name, "nudgeAt": at, "nudgeKind": kind, "nudgeSound": sound,
+            # own words stay between the two: others would only see the wrong fixed message
+            "nudgePublic": sender.get("audience", "anyone") == "anyone" and not text, **own}
+    gone = [k for k in ("nudgeText", "nudgeVoice") if k not in own]   # nothing left over from the last one
+    names = {"#u": "user", "#audience": "audience", "#allow": "allow", **{f"#{k}": k for k in list(sets) + gone}}
+    values = {":before": at - NUDGE_SECONDS_PER_PERSON, ":anyone": "anyone", ":me": name.lower(),
+              **{f":{k}": v for k, v in sets.items()}}
+    may = ("attribute_exists(#u) AND (attribute_not_exists(#nudgeAt) OR #nudgeAt <= :before)"
+           " AND (attribute_not_exists(#audience) OR #audience = :anyone OR contains(#allow, :me))")
+    if own:
+        may += " AND #custom = :yes"
+        names["#custom"], values[":yes"] = "custom", True
     try:
         people.update_item(Key=person_key(to),
-                           UpdateExpression="SET #nudgeFrom = :from, #nudgeAt = :at, #nudgeKind = :kind, #nudgeSound = :sound, #nudgePublic = :public",
-                           ConditionExpression="attribute_exists(#u) AND (attribute_not_exists(#nudgeAt) OR #nudgeAt <= :before)"
-                                               " AND (attribute_not_exists(#audience) OR #audience = :anyone OR contains(#allow, :me))",
-                           ExpressionAttributeNames={"#u": "user", "#nudgeFrom": "nudgeFrom", "#nudgeAt": "nudgeAt",
-                                                     "#nudgeKind": "nudgeKind", "#nudgeSound": "nudgeSound", "#nudgePublic": "nudgePublic",
-                                                     "#audience": "audience", "#allow": "allow"},
-                           ExpressionAttributeValues={":from": name, ":at": at, ":kind": kind, ":sound": sound,
-                                                      ":public": sender.get("audience", "anyone") == "anyone",
-                                                      ":before": at - NUDGE_SECONDS_PER_PERSON,
-                                                      ":anyone": "anyone", ":me": name.lower()})
+                           UpdateExpression="SET " + ", ".join(f"#{k} = :{k}" for k in sets)
+                                            + (" REMOVE " + ", ".join(f"#{k}" for k in gone) if gone else ""),
+                           ConditionExpression=may, ExpressionAttributeNames=names, ExpressionAttributeValues=values)
     except Exception as e:
         if not is_conditional_failure(e):
             raise

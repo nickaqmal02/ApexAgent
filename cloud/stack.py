@@ -9,7 +9,7 @@ from pathlib import Path
 from aws_cdk import (CfnOutput, Duration, RemovalPolicy, Stack, aws_budgets as budgets,
                      aws_cloudfront as cf, aws_cloudfront_origins as origins, aws_cognito as cognito,
                      aws_dynamodb as ddb,
-                     aws_lambda as lambda_, aws_logs as logs, aws_s3 as s3, aws_s3_deployment as s3deploy)
+                     aws_iam as iam, aws_lambda as lambda_, aws_logs as logs, aws_s3 as s3, aws_s3_deployment as s3deploy)
 from constructs import Construct
 
 HERE = Path(__file__).resolve().parent
@@ -131,6 +131,11 @@ class ShareStack(Stack):
         people.grant(presignup, "dynamodb:GetItem")
         bucket.grant_put(fn, "data/*")
         bucket.grant_delete(fn, "data/*")
+        # people's own nudge sounds: written, handed only to the one nudged, removed
+        bucket.grant_put(fn, "voices/*")
+        bucket.grant_delete(fn, "voices/*")
+        fn.add_to_role_policy(iam.PolicyStatement(actions=["s3:GetObject"],
+                                                  resources=[bucket.arn_for_objects("voices/*")]))
         url = fn.add_function_url(auth_type=lambda_.FunctionUrlAuthType.NONE)   # the secret is checked in code
         # Since Oct 2025 a public Function URL also needs lambda:InvokeFunction for "*"; this aws-cdk-lib
         # version only adds InvokeFunctionUrl. The condition limits it to calls that come through the URL.
