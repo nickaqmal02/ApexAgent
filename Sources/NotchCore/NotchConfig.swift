@@ -2,7 +2,7 @@ import Foundation
 
 // The version of this release, in one place: the menu bar shows it and the share service is told it.
 public enum AppVersion {
-    public static let current = "0.4.2"
+    public static let current = "0.4.3"
 
     // "0.3.10" is newer than "0.3.9": compared number by number, not as text. A leading v is allowed.
     // Anything that is not numbers and dots is never newer.
