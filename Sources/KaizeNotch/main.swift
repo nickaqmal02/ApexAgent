@@ -147,17 +147,51 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
 
     // A small form in an alert: labelled fields, and which button was pressed
+    //
+    // NSTextField has no intrinsic width, so a plain NSStackView of fields lays out at width 0
+    // (measured: fittingSize (0, 84)) and NSAlert then draws the form as a sliver. Every field
+    // therefore carries its own width and height constraint, and the hint is a label above the
+    // field rather than a placeholder, so a long hint is readable instead of truncated.
     private func ask(_ title: String, _ text: String, fields: [(hint: String, value: String, secret: Bool)], buttons: [String]) -> (button: Int, values: [String]) {
-        let boxes: [NSTextField] = fields.map { f in
+        let formWidth: CGFloat = 320
+        var boxes: [NSTextField] = []
+        var rows: [NSView] = []
+        for f in fields {
             let box: NSTextField = f.secret ? NSSecureTextField(string: f.value) : NSTextField(string: f.value)
-            box.placeholderString = f.hint
-            box.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
-            return box
+            box.translatesAutoresizingMaskIntoConstraints = false
+            box.font = .systemFont(ofSize: NSFont.systemFontSize)
+            box.controlSize = .regular
+            box.cell?.wraps = false
+            box.cell?.isScrollable = true
+            box.widthAnchor.constraint(equalToConstant: formWidth).isActive = true
+            box.heightAnchor.constraint(greaterThanOrEqualToConstant: 24).isActive = true
+
+            let label = NSTextField(labelWithString: f.hint)
+            label.translatesAutoresizingMaskIntoConstraints = false
+            label.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+            label.textColor = .secondaryLabelColor
+            label.lineBreakMode = .byWordWrapping
+            label.maximumNumberOfLines = 2
+            label.preferredMaxLayoutWidth = formWidth
+            label.widthAnchor.constraint(equalToConstant: formWidth).isActive = true
+
+            let row = NSStackView(views: [label, box])
+            row.orientation = .vertical
+            row.alignment = .leading
+            row.spacing = 2
+            boxes.append(box)
+            rows.append(row)
         }
-        let stack = NSStackView(views: boxes)
+        let stack = NSStackView(views: rows)
         stack.orientation = .vertical
-        stack.spacing = 6
-        stack.frame = NSRect(x: 0, y: 0, width: 280, height: CGFloat(boxes.count) * 30 - 6)
+        stack.alignment = .leading
+        stack.spacing = 10
+        // NSAlert sizes its window from accessoryView.frame, not from constraints: an accessory with
+        // translatesAutoresizingMaskIntoConstraints = false keeps a zero frame, the window stays at its
+        // 260pt minimum and the fields spill off its right edge. So the rows inside use autolayout and
+        // the stack itself keeps a real frame, measured once laid out.
+        stack.layoutSubtreeIfNeeded()
+        stack.frame = NSRect(x: 0, y: 0, width: formWidth, height: stack.fittingSize.height)
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = text
@@ -439,31 +473,16 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc private func otherPlace() {
         let s = PrayerSettings.load(folder: dataFolder)
         let known = PrayerTimes.cities.contains { $0.name == s.city }
-        func field(_ value: String, _ hint: String) -> NSTextField {
-            let f = NSTextField(string: value)
-            f.placeholderString = hint
-            f.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
-            return f
-        }
-        let name = field(known ? "" : s.city, "Name")
-        let lat = field(known ? "" : String(s.lat), "Latitude, like 3.139")
-        let lon = field(known ? "" : String(s.lon), "Longitude, like 101.687")
-        let stack = NSStackView(views: [name, lat, lon])
-        stack.orientation = .vertical
-        stack.spacing = 6
-        stack.frame = NSRect(x: 0, y: 0, width: 260, height: 84)
-        let alert = NSAlert()
-        alert.messageText = "Prayer times for somewhere else"
-        alert.informativeText = "Type a name and the place's latitude and longitude (a map shows them). South and west are negative."
-        alert.accessoryView = stack
-        alert.addButton(withTitle: "Save")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = name
-        NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        let number: (NSTextField) -> Double? = { Double($0.stringValue.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")) }
-        guard let la = number(lat), let lo = number(lon) else { NSSound.beep(); return }
-        changePrayer { $0.city = name.stringValue; $0.lat = la; $0.lon = lo }
+        let r = ask("Prayer times for somewhere else",
+                    "Type a name and the place's latitude and longitude (a map shows them). South and west are negative.",
+                    fields: [("Name", known ? "" : s.city, false),
+                             ("Latitude, like 3.139", known ? "" : String(s.lat), false),
+                             ("Longitude, like 101.687", known ? "" : String(s.lon), false)],
+                    buttons: ["Save", "Cancel"])
+        guard r.button == 0 else { return }
+        let number: (String) -> Double? = { Double($0.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")) }
+        guard let la = number(r.values[1]), let lo = number(r.values[2]) else { NSSound.beep(); return }
+        changePrayer { $0.city = r.values[0]; $0.lat = la; $0.lon = lo }
     }
 
     // After a session or an edit: refresh the local report file and (if sharing) the web copy
